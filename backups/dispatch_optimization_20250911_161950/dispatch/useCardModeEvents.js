@@ -1,0 +1,417 @@
+/**
+ * 卡片模式事件处理Composable
+ * @author: Claude Code Assistant
+ * @created: 2025-09-01
+ * @description: 统一处理PersonnelTable组件的卡片模式事件功能
+ * 
+ * 主要功能:
+ * - 卡片选择变更处理
+ * - 卡片设备变更处理
+ * - 卡片标准工时变更处理
+ * - 卡片开始/结束时间变更处理
+ * - 卡片派工处理
+ * - 卡片详情查看
+ * - 卡片编辑处理
+ * 
+ * @version: v1.0
+ */
+
+
+// 调试开关 - 设为 false 关闭所有调试日志
+const DEBUG_ENABLED = false
+const debugLog = DEBUG_ENABLED ? console.log : () => {}
+const debugWarn = DEBUG_ENABLED ? console.warn : () => {}
+const debugError = DEBUG_ENABLED ? console.error : () => {}
+
+export function useCardModeEvents() {
+
+  /**
+   * 处理卡片选择变更
+   * @param {Object} personnel 人员信息
+   * @param {boolean} selected 是否选中
+   * @param {Object} context 组件上下文
+   */
+  const handleCardSelectionChange = (personnel, selected, context) => {
+    const {
+      internalSelection,
+      selectedPersonnelIds,
+      personnelSelection,
+      $emit
+    } = context
+
+    try {
+      // 创建卡片处理器上下文
+      const cardContext = {
+        internalSelection,
+        selectedPersonnelIds,
+        personnelSelection,
+        emitFn: (eventName, data) => $emit(eventName, data)
+      }
+      
+      // 使用现有的卡片模式处理器
+      const handlers = context.cardModeHandlers?.createCardHandlers(cardContext)
+      if (handlers?.onSelectionChange) {
+        handlers.onSelectionChange(personnel, selected)
+      } else {
+        debugWarn('[useCardModeEvents] 卡片选择处理器不存在，使用fallback逻辑')
+        
+        // Fallback逻辑
+        if (selected) {
+          personnelSelection?.addToSelection(personnel.personnelId)
+        } else {
+          personnelSelection?.removeFromSelection(personnel.personnelId)
+        }
+        
+        $emit('selection-change', {
+          personnel,
+          selected,
+          selectedIds: selectedPersonnelIds
+        })
+      }
+    } catch (error) {
+      debugError('[useCardModeEvents] 卡片选择变更处理失败:', error)
+    }
+  }
+
+  /**
+   * 处理卡片设备变更
+   * @param {Object} personnel 人员信息
+   * @param {number} machineryId 设备ID
+   * @param {Object} context 组件上下文
+   */
+  const handleCardEquipmentChange = async (personnel, machineryId, context) => {
+    const {
+      handleEquipmentChange,
+      cardModeHandlers,
+      $emit
+    } = context
+
+    try {
+      // 创建卡片处理器上下文
+      const cardContext = {
+        equipmentChangeHandler: handleEquipmentChange,
+        emitFn: (eventName, data) => $emit(eventName, data)
+      }
+      
+      // 使用现有的卡片模式处理器
+      const handlers = cardModeHandlers?.createCardHandlers(cardContext)
+      if (handlers?.onEquipmentChange) {
+        await handlers.onEquipmentChange(personnel, machineryId)
+      } else {
+        debugWarn('[useCardModeEvents] 卡片设备变更处理器不存在，使用fallback逻辑')
+        
+        // Fallback逻辑
+        if (handleEquipmentChange) {
+          await handleEquipmentChange(personnel, machineryId)
+        }
+        
+        $emit('equipment-change', {
+          personnel,
+          machineryId,
+          isCardMode: true
+        })
+      }
+    } catch (error) {
+      debugError('[useCardModeEvents] 卡片设备变更处理失败:', error)
+    }
+  }
+
+  /**
+   * 处理卡片标准工时变更
+   * @param {Object} personnel 人员信息
+   * @param {Object} standardTime 标准工时数据
+   * @param {Object} context 组件上下文
+   */
+  const handleStandardTimeChange = (personnel, standardTime, context) => {
+    const {
+      cardModeHandlers,
+      $emit
+    } = context
+
+    try {
+      // 创建卡片处理器上下文
+      const cardContext = {
+        emitFn: (eventName, data) => $emit(eventName, data)
+      }
+      
+      // 使用现有的卡片模式处理器
+      const handlers = cardModeHandlers?.createCardHandlers(cardContext)
+      if (handlers?.onStandardTimeChange) {
+        handlers.onStandardTimeChange(personnel, standardTime)
+      } else {
+        debugWarn('[useCardModeEvents] 卡片标准工时变更处理器不存在，使用fallback逻辑')
+        
+        // Fallback逻辑
+        $emit('standard-time-change', {
+          personnel,
+          standardTime,
+          isCardMode: true
+        })
+      }
+    } catch (error) {
+      debugError('[useCardModeEvents] 卡片标准工时变更处理失败:', error)
+    }
+  }
+
+  /**
+   * 处理卡片开始时间变更
+   * @param {Object} personnel 人员信息
+   * @param {string} startTime 开始时间
+   * @param {Object} context 组件上下文
+   */
+  const handleStartTimeChange = (personnel, startTime, context) => {
+    const {
+      cardModeHandlers,
+      $emit
+    } = context
+
+    try {
+      // 创建卡片处理器上下文
+      const cardContext = {
+        emitFn: (eventName, data) => $emit(eventName, data)
+      }
+      
+      // 使用现有的卡片模式处理器
+      const handlers = cardModeHandlers?.createCardHandlers(cardContext)
+      if (handlers?.onStartTimeChange) {
+        handlers.onStartTimeChange(personnel, startTime)
+      } else {
+        debugWarn('[useCardModeEvents] 卡片开始时间变更处理器不存在，使用fallback逻辑')
+        
+        // Fallback逻辑
+        $emit('start-time-change', {
+          personnel,
+          startTime,
+          isCardMode: true
+        })
+      }
+    } catch (error) {
+      debugError('[useCardModeEvents] 卡片开始时间变更处理失败:', error)
+    }
+  }
+
+  /**
+   * 处理卡片结束时间变更
+   * @param {Object} personnel 人员信息
+   * @param {string} endTime 结束时间
+   * @param {Object} context 组件上下文
+   */
+  const handleEndTimeChange = (personnel, endTime, context) => {
+    const {
+      cardModeHandlers,
+      $emit
+    } = context
+
+    try {
+      // 创建卡片处理器上下文
+      const cardContext = {
+        emitFn: (eventName, data) => $emit(eventName, data)
+      }
+      
+      // 使用现有的卡片模式处理器
+      const handlers = cardModeHandlers?.createCardHandlers(cardContext)
+      if (handlers?.onEndTimeChange) {
+        handlers.onEndTimeChange(personnel, endTime)
+      } else {
+        debugWarn('[useCardModeEvents] 卡片结束时间变更处理器不存在，使用fallback逻辑')
+        
+        // Fallback逻辑
+        $emit('end-time-change', {
+          personnel,
+          endTime,
+          isCardMode: true
+        })
+      }
+    } catch (error) {
+      debugError('[useCardModeEvents] 卡片结束时间变更处理失败:', error)
+    }
+  }
+
+  /**
+   * 处理卡片派工
+   * @param {Object} personnel 人员信息
+   * @param {Object} context 组件上下文
+   */
+  const handleCardDispatch = (personnel, context) => {
+    const {
+      cardModeHandlers,
+      $emit
+    } = context
+
+    try {
+      // 创建卡片处理器上下文
+      const cardContext = {
+        emitFn: (eventName, data) => $emit(eventName, data)
+      }
+      
+      // 使用现有的卡片模式处理器
+      const handlers = cardModeHandlers?.createCardHandlers(cardContext)
+      if (handlers?.onCardDispatch) {
+        handlers.onCardDispatch(personnel)
+      } else {
+        debugWarn('[useCardModeEvents] 卡片派工处理器不存在，使用fallback逻辑')
+        
+        // Fallback逻辑
+        $emit('card-dispatch', {
+          personnel,
+          isCardMode: true
+        })
+      }
+    } catch (error) {
+      debugError('[useCardModeEvents] 卡片派工处理失败:', error)
+    }
+  }
+
+  /**
+   * 处理查看详情
+   * @param {Object} personnel 人员信息
+   * @param {Object} context 组件上下文
+   */
+  const handleViewDetails = (personnel, context) => {
+    const {
+      cardModeHandlers,
+      $emit
+    } = context
+
+    try {
+      // 创建卡片处理器上下文
+      const cardContext = {
+        emitFn: (eventName, data) => $emit(eventName, data)
+      }
+      
+      // 使用现有的卡片模式处理器
+      const handlers = cardModeHandlers?.createCardHandlers(cardContext)
+      if (handlers?.onViewDetails) {
+        handlers.onViewDetails(personnel)
+      } else {
+        debugWarn('[useCardModeEvents] 查看详情处理器不存在，使用fallback逻辑')
+        
+        // Fallback逻辑
+        $emit('view-details', {
+          personnel,
+          isCardMode: true
+        })
+      }
+    } catch (error) {
+      debugError('[useCardModeEvents] 查看详情处理失败:', error)
+    }
+  }
+
+  /**
+   * 处理卡片编辑
+   * @param {Object} personnel 人员信息
+   * @param {Object} context 组件上下文
+   */
+  const handleCardEdit = (personnel, context) => {
+    const {
+      cardModeHandlers,
+      $emit
+    } = context
+
+    try {
+      // 创建卡片处理器上下文
+      const cardContext = {
+        emitFn: (eventName, data) => $emit(eventName, data)
+      }
+      
+      // 使用现有的卡片模式处理器
+      const handlers = cardModeHandlers?.createCardHandlers(cardContext)
+      if (handlers?.onCardEdit) {
+        handlers.onCardEdit(personnel)
+      } else {
+        debugWarn('[useCardModeEvents] 卡片编辑处理器不存在，使用fallback逻辑')
+        
+        // Fallback逻辑
+        $emit('card-edit', {
+          personnel,
+          isCardMode: true
+        })
+      }
+    } catch (error) {
+      debugError('[useCardModeEvents] 卡片编辑处理失败:', error)
+    }
+  }
+
+  /**
+   * 创建完整的卡片事件处理器
+   * @param {Object} context 组件上下文
+   * @returns {Object} 卡片事件处理器对象
+   */
+  const createCardEventHandlers = (context) => {
+    return {
+      handleCardSelectionChange: (personnel, selected) => 
+        handleCardSelectionChange(personnel, selected, context),
+      
+      handleCardEquipmentChange: async (personnel, machineryId) => 
+        await handleCardEquipmentChange(personnel, machineryId, context),
+      
+      handleStandardTimeChange: (personnel, standardTime) => 
+        handleStandardTimeChange(personnel, standardTime, context),
+      
+      handleStartTimeChange: (personnel, startTime) => 
+        handleStartTimeChange(personnel, startTime, context),
+      
+      handleEndTimeChange: (personnel, endTime) => 
+        handleEndTimeChange(personnel, endTime, context),
+      
+      handleCardDispatch: (personnel) => 
+        handleCardDispatch(personnel, context),
+      
+      handleViewDetails: (personnel) => 
+        handleViewDetails(personnel, context),
+      
+      handleCardEdit: (personnel) => 
+        handleCardEdit(personnel, context)
+    }
+  }
+
+  /**
+   * 验证卡片事件处理器配置
+   * @param {Object} context 组件上下文
+   * @returns {Object} 验证结果
+   */
+  const validateCardEventHandlers = (context) => {
+    const validation = {
+      valid: true,
+      errors: [],
+      warnings: []
+    }
+
+    // 检查必要的上下文
+    const requiredContext = ['$emit']
+    const optionalContext = ['cardModeHandlers', 'internalSelection', 'selectedPersonnelIds', 'personnelSelection']
+
+    requiredContext.forEach(key => {
+      if (!context[key]) {
+        validation.errors.push(`缺少必要的上下文: ${key}`)
+        validation.valid = false
+      }
+    })
+
+    optionalContext.forEach(key => {
+      if (!context[key]) {
+        validation.warnings.push(`缺少可选上下文: ${key}`)
+      }
+    })
+
+    return validation
+  }
+
+  return {
+    // 核心事件处理方法
+    handleCardSelectionChange,
+    handleCardEquipmentChange,
+    handleStandardTimeChange,
+    handleStartTimeChange,
+    handleEndTimeChange,
+    handleCardDispatch,
+    handleViewDetails,
+    handleCardEdit,
+    
+    // 工厂方法
+    createCardEventHandlers,
+    
+    // 工具方法
+    validateCardEventHandlers
+  }
+}

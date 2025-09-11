@@ -1,0 +1,114 @@
+// components.scss - 派工功能组件混入
+
+@import '../variables/colors';
+@import '../variables/spacing';
+@import '../variables/typography';
+
+// === 文本处理混入 ===
+@mixin text-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@mixin text-multiline-truncate($lines: 2) {
+  display: -webkit-box;
+  -webkit-line-clamp: $lines;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// === 按钮样式混入 ===
+@mixin button-variant($color, $background-color, $border-color: $background-color) {
+  color: $color;
+  background-color: $background-color;
+  border-color: $border-color;
+  
+  &:hover,
+  &:focus {
+    background-color: mix($color-white, $background-color, 20%);
+    border-color: mix($color-white, $border-color, 20%);
+  }
+  
+  &:active {
+    background-color: mix($color-black, $background-color, 10%);
+    border-color: mix($color-black, $border-color, 10%);
+  }
+}
+
+// === 卡片样式混入 ===
+@mixin card-shadow($level: 1) {
+  @if $level == 1 {
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+  } @else if $level == 2 {
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.12);
+  } @else if $level == 3 {
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.16);
+  }
+}
+
+@mixin card-hover-effect {
+  transition: all 0.3s ease;
+  
+  &:hover {
+    transform: translateY(-2px);
+    @include card-shadow(2);
+  }
+}
+
+// === 布局混入 ===
+@mixin flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@mixin flex-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+@mixin flex-column {
+  display: flex;
+  flex-direction: column;
+}
+
+// === 状态样式混入 ===
+@mixin status-indicator($status-color, $size: 8px) {
+  position: relative;
+  
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: -#{$size + 8px};
+    width: $size;
+    height: $size;
+    background-color: $status-color;
+    border-radius: 50%;
+    transform: translateY(-50%);
+  }
+}
+
+// === 加载动画混入 ===
+@mixin loading-shimmer {
+  background: linear-gradient(
+    90deg,
+    $border-color-lighter 25%,
+    $border-color-light 37.5%,
+    $border-color-lighter 62.5%
+  );
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}

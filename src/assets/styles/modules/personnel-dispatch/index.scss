@@ -1,0 +1,126 @@
+// index.scss - 派工功能样式系统主入口文件
+
+// === 1. 变量系统 ===
+@import 'variables/colors';
+@import 'variables/spacing';
+@import 'variables/typography';
+
+// === 2. 混入系统 ===
+@import 'mixins/components';
+
+// === 3. 组件样式 ===
+@import 'components/personnel-table';
+@import 'components/dispatch-dialog';
+@import 'components/batch-setting-panel';
+
+// === 4. 主题系统 (可选) ===
+// @import 'themes/default';
+
+// === 全局样式覆盖 ===
+// 为派工功能区域设置通用样式覆盖
+.personnel-dispatch-container {
+  // Element UI 组件样式微调
+  .el-card {
+    border-radius: $card-border-radius;
+    
+    .el-card__header {
+      background-color: $bg-color-lighter;
+      border-bottom: 1px solid $border-color-light;
+      
+      .card-title {
+        font-weight: font-weight(semibold);
+        color: $text-color-primary;
+      }
+    }
+  }
+  
+  .el-table {
+    th {
+      background-color: $bg-color-lighter;
+      font-weight: font-weight(semibold);
+      color: $text-color-primary;
+    }
+    
+    .el-table__empty-text {
+      color: $text-color-secondary;
+    }
+  }
+  
+  .el-button {
+    &.el-button--primary {
+      background-color: $primary-color;
+      border-color: $primary-color;
+      
+      &:hover,
+      &:focus {
+        background-color: $primary-color-light;
+        border-color: $primary-color-light;
+      }
+    }
+    
+    &.el-button--success {
+      background-color: $success-color;
+      border-color: $success-color;
+      
+      &:hover,
+      &:focus {
+        background-color: $success-color-light;
+        border-color: $success-color-light;
+      }
+    }
+  }
+  
+  .el-tag {
+    &.el-tag--primary {
+      background-color: $primary-color-extra-light;
+      border-color: $primary-color-lighter;
+      color: $primary-color;
+    }
+    
+    &.el-tag--success {
+      background-color: $success-color-extra-light;
+      border-color: $success-color-lighter;
+      color: $success-color;
+    }
+    
+    &.el-tag--warning {
+      background-color: $warning-color-extra-light;
+      border-color: $warning-color-lighter;
+      color: $warning-color;
+    }
+    
+    &.el-tag--danger {
+      background-color: $danger-color-extra-light;
+      border-color: $danger-color-lighter;
+      color: $danger-color;
+    }
+  }
+}
+
+// === 工具类样式 ===
+.text-primary { color: $primary-color !important; }
+.text-success { color: $success-color !important; }
+.text-warning { color: $warning-color !important; }
+.text-danger { color: $danger-color !important; }
+.text-info { color: $info-color !important; }
+
+.bg-primary { background-color: $primary-color !important; }
+.bg-success { background-color: $success-color !important; }
+.bg-warning { background-color: $warning-color !important; }
+.bg-danger { background-color: $danger-color !important; }
+.bg-light { background-color: $bg-color-light !important; }
+
+.border-primary { border-color: $primary-color !important; }
+.border-success { border-color: $success-color !important; }
+.border-warning { border-color: $warning-color !important; }
+.border-danger { border-color: $danger-color !important; }
+
+.font-weight-normal { font-weight: font-weight(normal) !important; }
+.font-weight-medium { font-weight: font-weight(medium) !important; }
+.font-weight-semibold { font-weight: font-weight(semibold) !important; }
+.font-weight-bold { font-weight: font-weight(bold) !important; }
+
+.font-size-xs { font-size: $font-size-xs !important; }
+.font-size-sm { font-size: $font-size-sm !important; }
+.font-size-base { font-size: $font-size-base !important; }
+.font-size-lg { font-size: $font-size-lg !important; }

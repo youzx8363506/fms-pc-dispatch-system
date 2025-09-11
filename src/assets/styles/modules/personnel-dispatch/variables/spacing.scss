@@ -1,0 +1,74 @@
+// spacing.scss - 派工功能间距系统
+
+// === 基础间距系统 (8px基准) ===
+$spacing-xs: 4px;      // 0.5倍
+$spacing-sm: 8px;      // 1倍 (基准)
+$spacing-md: 16px;     // 2倍
+$spacing-lg: 24px;     // 3倍
+$spacing-xl: 32px;     // 4倍
+$spacing-xxl: 40px;    // 5倍
+
+// === 组件特定尺寸 ===
+// 表格相关尺寸
+$table-row-height-compact: 40px;
+$table-row-height-default: 48px;
+$table-row-height-large: 56px;
+$table-header-height: 40px;
+$table-cell-padding-horizontal: $spacing-md;
+$table-cell-padding-vertical: $spacing-sm;
+
+// 卡片相关尺寸
+$card-padding: $spacing-lg;
+$card-header-padding: $spacing-md $spacing-lg;
+$card-border-radius: 4px;
+$card-min-width: 280px;
+$card-max-width: 320px;
+
+// 对话框相关尺寸
+$dialog-header-height: 60px;
+$dialog-footer-height: 60px;
+$dialog-padding-horizontal: $spacing-xl;
+$dialog-padding-vertical: $spacing-lg;
+$dialog-border-radius: 8px;
+$dialog-max-width: 1200px;
+$dialog-min-width: 600px;
+
+// 按钮相关尺寸
+$button-height-mini: 28px;
+$button-height-small: 32px;
+$button-height-default: 40px;
+$button-height-large: 48px;
+$button-padding-horizontal: $spacing-md;
+$button-border-radius: 4px;
+
+// 表单相关尺寸
+$form-item-margin-bottom: $spacing-lg;
+$form-label-width: 120px;
+$form-input-height: 40px;
+$form-textarea-min-height: 80px;
+
+// === 头像和图标尺寸 ===
+$avatar-size-small: 24px;
+$avatar-size-default: 32px;
+$avatar-size-large: 40px;
+$avatar-size-extra-large: 48px;
+
+$icon-size-small: 14px;
+$icon-size-default: 16px;
+$icon-size-large: 20px;
+$icon-size-extra-large: 24px;
+
+// === 间距映射 ===
+$spacings: (
+  'xs': $spacing-xs,
+  'sm': $spacing-sm,
+  'md': $spacing-md,
+  'lg': $spacing-lg,
+  'xl': $spacing-xl,
+  'xxl': $spacing-xxl
+);
+
+// 间距获取函数
+@function spacing($size) {
+  @return map-get($spacings, $size);
+}

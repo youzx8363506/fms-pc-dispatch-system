@@ -1,0 +1,90 @@
+// colors.scss - 派工功能颜色系统
+
+// === 主色系 ===
+$primary-color: #409EFF;
+$primary-color-light: #79BBFF;
+$primary-color-lighter: #A0CFFF;
+$primary-color-extra-light: #D9ECFF;
+
+// === 功能色系 ===
+$success-color: #67C23A;
+$success-color-light: #95D475;
+$success-color-lighter: #B3E19D;
+$success-color-extra-light: #F0F9FF;
+
+$warning-color: #E6A23C;
+$warning-color-light: #ELBF73;
+$warning-color-lighter: #F5DAB1;
+$warning-color-extra-light: #FCF6E6;
+
+$danger-color: #F56C6C;
+$danger-color-light: #F78989;
+$danger-color-lighter: #FAB6B6;
+$danger-color-extra-light: #FEF0F0;
+
+$info-color: #909399;
+$info-color-light: #A6A9AD;
+$info-color-lighter: #C8C9CC;
+$info-color-extra-light: #F4F4F5;
+
+// === 中性色系 ===
+$color-white: #FFFFFF;
+$color-black: #000000;
+
+// 文字颜色
+$text-color-primary: #303133;
+$text-color-regular: #606266;
+$text-color-secondary: #909399;
+$text-color-placeholder: #C0C4CC;
+$text-color-disabled: #C0C4CC;
+
+// 背景颜色
+$bg-color-white: #FFFFFF;
+$bg-color-light: #F5F7FA;
+$bg-color-lighter: #FAFAFA;
+$bg-color-extra-light: #FAFCFF;
+
+// 边框颜色
+$border-color-base: #DCDFE6;
+$border-color-light: #E4E7ED;
+$border-color-lighter: #EBEEF5;
+$border-color-extra-light: #F2F6FC;
+
+// === 状态颜色映射 ===
+$status-colors: (
+  'on-duty': $success-color,
+  'off-duty': $info-color,
+  'break': $warning-color,
+  'disabled': $danger-color,
+  'loading': $primary-color
+);
+
+// === 优先级颜色映射 ===
+$priority-colors: (
+  'low': $info-color,
+  'normal': $primary-color,
+  'high': $warning-color,
+  'urgent': $danger-color
+);
+
+// === 技能等级颜色映射 ===
+$skill-level-colors: (
+  1: #F56C6C,  // 初级 - 红色
+  2: #E6A23C,  // 中初级 - 橙色
+  3: #409EFF,  // 中级 - 蓝色
+  4: #67C23A,  // 中高级 - 绿色
+  5: #9C27B0   // 高级 - 紫色
+);
+
+// 颜色获取函数
+@function get-status-color($status) {
+  @return map-get($status-colors, $status);
+}
+
+@function get-priority-color($priority) {
+  @return map-get($priority-colors, $priority);
+}
+
+@function get-skill-level-color($level) {
+  @return map-get($skill-level-colors, $level);
+}

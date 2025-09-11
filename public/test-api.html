@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>API测试</title>
+</head>
+<body>
+    <h1>hiprint API 测试页面</h1>
+    <button onclick="testAPI()">测试 /print/hiprint 接口</button>
+    <div id="result"></div>
+
+    <script>
+    function testAPI() {
+        const resultDiv = document.getElementById('result');
+        resultDiv.innerHTML = '<p>正在测试API...</p>';
+        
+        // 从localStorage获取token（若依框架的token存储方式）
+        const token = localStorage.getItem('Admin-Token');
+        console.log('使用的token:', token);
+        
+        const testData = {
+            businessType: 'item',
+            businessCode: 'TEST001',
+            businessId: '1',
+            printerCode: 'DEFAULT_PRINTER',
+            templateCode: 'item_label_default',
+            printData: {
+                itemCode: 'TEST001',
+                itemName: '测试物料',
+                specification: '测试规格',
+                unitOfMeasure: 'PCS'
+            }
+        };
+        
+        fetch('/api/print/hiprint', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + token
+            },
+            body: JSON.stringify(testData)
+        })
+        .then(response => {
+            console.log('Response status:', response.status);
+            console.log('Response headers:', response.headers);
+            return response.text();
+        })
+        .then(text => {
+            console.log('Raw response:', text);
+            try {
+                const json = JSON.parse(text);
+                resultDiv.innerHTML = `
+                    <h3>API响应结果:</h3>
+                    <p><strong>状态:</strong> 成功</p>
+                    <pre>${JSON.stringify(json, null, 2)}</pre>
+                `;
+            } catch (e) {
+                resultDiv.innerHTML = `
+                    <h3>API响应结果:</h3>
+                    <p><strong>状态:</strong> 响应不是JSON格式</p>
+                    <p><strong>原始响应:</strong></p>
+                    <pre>${text}</pre>
+                `;
+            }
+        })
+        .catch(error => {
+            console.error('Request error:', error);
+            resultDiv.innerHTML = `
+                <h3>API响应结果:</h3>
+                <p><strong>状态:</strong> 请求失败</p>
+                <p><strong>错误信息:</strong> ${error.message}</p>
+            `;
+        });
+    }
+    </script>
+</body>
+</html>

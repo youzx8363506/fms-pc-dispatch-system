@@ -1,0 +1,278 @@
+// batch-setting-panel.scss - 批量设置面板组件样式
+
+@import '../variables/colors';
+@import '../variables/spacing';
+@import '../variables/typography';
+@import '../mixins/components';
+
+.batch-setting-panel {
+  padding: $spacing-sm;
+  
+  .setting-card, .personnel-card {
+    height: 500px;
+    
+    .card-header {
+      @include flex-between;
+      
+      .header-left {
+        display: flex;
+        align-items: center;
+        
+        i {
+          margin-right: $spacing-xs;
+          color: $primary-color;
+        }
+      }
+    }
+  }
+  
+  // === 时间设置表单优化 ===
+  .time-setting-form {
+    .el-form-item {
+      margin-bottom: $spacing-md;
+      
+      .el-time-picker {
+        min-width: 150px !important;
+        width: 100% !important;
+        max-width: 200px;
+        
+        .el-input__inner {
+          min-width: 150px !important;
+          font-family: 'Consolas', 'Monaco', monospace;
+          text-align: center;
+          padding-left: 8px;
+          padding-right: 8px;
+        }
+      }
+      
+      .el-input-number {
+        min-width: 130px !important;
+        width: 100% !important;
+        max-width: 180px;
+      }
+      
+      .el-select {
+        min-width: 180px !important;
+        width: 100% !important;
+      }
+    }
+    
+    // 确保表单项标签不会太宽
+    .el-form-item__label {
+      font-size: 13px;
+      font-weight: 500;
+    }
+  }
+  
+  // === 快捷设置区域 ===
+  .quick-section {
+    margin-bottom: $spacing-lg;
+    
+    h4 {
+      margin: 0 0 $spacing-sm 0;
+      font-size: $font-size-sm;
+      color: $text-color-secondary;
+      display: flex;
+      align-items: center;
+      
+      .el-icon-info {
+        margin-left: $spacing-xs;
+        color: $text-color-placeholder;
+        cursor: help;
+      }
+    }
+    
+    .current-shifts, .system-shifts {
+      margin-bottom: $spacing-md;
+      
+      .section-label {
+        font-size: $font-size-xs + 1;
+        color: $text-color-secondary;
+        font-weight: font-weight(medium);
+        margin-bottom: $spacing-sm;
+        display: flex;
+        align-items: center;
+        gap: $spacing-xs;
+      }
+      
+      .shift-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: $spacing-sm;
+        
+        .shift-button {
+          flex: none;
+          min-width: 140px;
+          padding: $spacing-sm $spacing-sm;
+          
+          .shift-info {
+            @include flex-column;
+            align-items: center;
+            gap: 2px;
+            min-width: 100px;
+            
+            .shift-name {
+              font-size: $font-size-xs + 1;
+              font-weight: font-weight(medium);
+              white-space: nowrap;
+            }
+            
+            .shift-time {
+              font-size: 12px;
+              color: $text-color-placeholder;
+              white-space: nowrap;
+              min-width: 90px;
+              text-align: center;
+              font-family: 'Consolas', 'Monaco', monospace;
+            }
+            
+            .shift-count {
+              margin-top: 2px;
+            }
+          }
+        }
+      }
+    }
+    
+    .no-shifts {
+      padding: $spacing-sm;
+    }
+    
+    .template-buttons {
+      display: flex;
+      width: 100%;
+      
+      .el-button {
+        flex: 1;
+      }
+    }
+  }
+  
+  // === 数量提示样式 ===
+  .quantity-tip {
+    margin-top: $spacing-xs;
+    color: $success-color;
+    font-size: $font-size-xs;
+    
+    i {
+      margin-right: 3px;
+    }
+  }
+  
+  .task-info-tip {
+    margin-top: $spacing-lg;
+  }
+  
+  // === 设备统计样式 ===
+  .equipment-stats {
+    margin-top: $spacing-sm;
+    
+    .el-tag {
+      font-size: 11px;
+      margin-right: $spacing-xs;
+    }
+  }
+
+  // === 设备选择下拉框优化 ===
+  .el-select {
+    .el-select-dropdown {
+      min-width: 350px;
+      max-width: 450px;
+    }
+    
+    .el-option {
+      height: auto;
+      line-height: 1.4;
+      padding: $spacing-sm $spacing-md;
+      
+      span {
+        font-size: $font-size-xs + 1;
+      }
+      
+      .el-tag {
+        font-size: 10px;
+        height: 18px;
+        line-height: 16px;
+        padding: 0 4px;
+      }
+    }
+  }
+
+  // === 空人员状态 ===
+  .empty-personnel {
+    padding: $spacing-xl $spacing-lg;
+    text-align: center;
+    background: $bg-color-light;
+    border-radius: $card-border-radius;
+    border: 1px dashed $border-color-base;
+  }
+  
+  // === 人员列表样式 ===
+  .personnel-list {
+    height: 350px;
+    overflow-y: auto;
+    border: 1px solid $border-color-lighter;
+    border-radius: $card-border-radius;
+    padding: $spacing-sm;
+    
+    .person-item {
+      padding: $spacing-sm 0;
+      border-bottom: 1px solid $bg-color-light;
+      
+      &:last-child {
+        border-bottom: none;
+      }
+      
+      .person-info {
+        display: flex;
+        align-items: center;
+        gap: $spacing-sm;
+        
+        .person-name {
+          font-weight: font-weight(medium);
+          color: $text-color-primary;
+        }
+        
+        .available-hours {
+          font-size: $font-size-xs;
+          
+          &.hours-high {
+            color: $success-color;
+          }
+          
+          &.hours-medium {
+            color: $warning-color;
+          }
+          
+          &.hours-low {
+            color: $danger-color;
+          }
+        }
+      }
+    }
+  }
+  
+  // === 页脚操作区域 ===
+  .footer-actions {
+    margin-top: $spacing-lg;
+    padding: $spacing-md;
+    background: $bg-color-lighter;
+    border-radius: $card-border-radius;
+    @include flex-between;
+    
+    .action-summary {
+      color: $text-color-secondary;
+      font-size: $font-size-sm;
+      
+      strong {
+        color: $primary-color;
+        font-size: $font-size-base;
+      }
+    }
+    
+    .action-buttons {
+      display: flex;
+      gap: $spacing-sm;
+    }
+  }
+}

@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工时派工对话框测试页面</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+            text-align: center;
+            border-bottom: 2px solid #409eff;
+            padding-bottom: 10px;
+        }
+        
+        .test-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #e4e7ed;
+            border-radius: 6px;
+            background-color: #fafafa;
+        }
+        
+        .test-section h3 {
+            color: #409eff;
+            margin-bottom: 15px;
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        
+        .test-btn {
+            padding: 12px 24px;
+            background-color: #409eff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+        
+        .test-btn:hover {
+            background-color: #66b1ff;
+            transform: translateY(-2px);
+        }
+        
+        .test-btn.detail {
+            background-color: #67c23a;
+        }
+        
+        .test-btn.detail:hover {
+            background-color: #85ce61;
+        }
+        
+        .test-btn.warning {
+            background-color: #e6a23c;
+        }
+        
+        .test-btn.warning:hover {
+            background-color: #ebb563;
+        }
+        
+        .description {
+            margin-top: 10px;
+            color: #666;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        
+        .mock-table {
+            margin-top: 20px;
+            border: 1px solid #e4e7ed;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        
+        .mock-table table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        .mock-table th,
+        .mock-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e4e7ed;
+        }
+        
+        .mock-table th {
+            background-color: #f5f7fa;
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .mock-table tr:hover {
+            background-color: #f5f7fa;
+        }
+        
+        .detail-link {
+            color: #409eff;
+            text-decoration: none;
+            padding: 4px 8px;
+            border: 1px solid #409eff;
+            border-radius: 3px;
+            font-size: 12px;
+            transition: all 0.3s;
+        }
+        
+        .detail-link:hover {
+            background-color: #409eff;
+            color: white;
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+        
+        .status-available {
+            background-color: #67c23a;
+        }
+        
+        .status-busy {
+            background-color: #e6a23c;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>工时派工对话框功能测试</h1>
+        
+        <!-- 基本功能测试 -->
+        <div class="test-section">
+            <h3>🔧 基本功能测试</h3>
+            <div class="button-group">
+                <button class="test-btn" onclick="openWorkHourDialog()">
+                    打开工时派工对话框
+                </button>
+                <button class="test-btn" onclick="testBatchDispatch()">
+                    测试批量派工
+                </button>
+                <button class="test-btn warning" onclick="resetTestData()">
+                    重置测试数据
+                </button>
+            </div>
+            <div class="description">
+                点击"打开工时派工对话框"按钮测试基本的派工功能，包括人员选择、数量编辑、时间设置等。
+            </div>
+        </div>
+        
+        <!-- 排班明细功能测试 -->
+        <div class="test-section">
+            <h3>📅 排班明细功能测试</h3>
+            <div class="button-group">
+                <button class="test-btn detail" onclick="testScheduleDetail(100)">
+                    测试人员100排班明细
+                </button>
+                <button class="test-btn detail" onclick="testScheduleDetail(105)">
+                    测试人员105排班明细
+                </button>
+                <button class="test-btn detail" onclick="testScheduleDetail(110)">
+                    测试人员110排班明细
+                </button>
+                <button class="test-btn detail" onclick="testMultipleScheduleDetail()">
+                    批量测试排班明细
+                </button>
+            </div>
+            <div class="description">
+                <strong>测试要点：</strong><br>
+                1. 点击按钮应该弹出排班明细对话框<br>
+                2. 上半部分显示详细排班信息（日期、班次、时间、班组等）<br>
+                3. 下半部分显示派工历史记录<br>
+                4. 如果没有数据，应显示相应的提示信息
+            </div>
+        </div>
+        
+        <!-- 模拟人员表格 -->
+        <div class="test-section">
+            <h3>👥 模拟人员表格（测试排班明细链接）</h3>
+            <div class="mock-table">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>人员姓名</th>
+                            <th>班组</th>
+                            <th>状态</th>
+                            <th>排班情况</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>张三</td>
+                            <td>生产一班</td>
+                            <td><span class="status-indicator status-available"></span>可用</td>
+                            <td>早班 08:00-16:00</td>
+                            <td>
+                                <a href="javascript:void(0)" 
+                                   class="detail-link" 
+                                   onclick="testScheduleDetail(100, '张三')">
+                                   明细
+                                </a>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>李四</td>
+                            <td>生产二班</td>
+                            <td><span class="status-indicator status-busy"></span>忙碌</td>
+                            <td>中班 16:00-24:00</td>
+                            <td>
+                                <a href="javascript:void(0)" 
+                                   class="detail-link" 
+                                   onclick="testScheduleDetail(105, '李四')">
+                                   明细
+                                </a>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>王五</td>
+                            <td>生产三班</td>
+                            <td><span class="status-indicator status-available"></span>可用</td>
+                            <td>夜班 00:00-08:00</td>
+                            <td>
+                                <a href="javascript:void(0)" 
+                                   class="detail-link" 
+                                   onclick="testScheduleDetail(110, '王五')">
+                                   明细
+                                </a>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="description">
+                点击表格中的"明细"链接测试排班明细功能，模拟实际使用场景。
+            </div>
+        </div>
+        
+        <!-- 调试信息 -->
+        <div class="test-section">
+            <h3>🔍 调试信息</h3>
+            <div>
+                <button class="test-btn" onclick="showDebugInfo()">显示调试信息</button>
+                <button class="test-btn" onclick="clearConsole()">清空控制台</button>
+            </div>
+            <div id="debug-info" style="margin-top: 15px; padding: 10px; background: #f9f9f9; border-radius: 4px; font-family: monospace; font-size: 12px; line-height: 1.4; display: none;">
+                <!-- 调试信息将显示在这里 -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 模拟人员数据
+        const mockPersonnelData = [
+            {
+                personnelId: 100,
+                personnelName: '张三',
+                teamName: '生产一班',
+                phoneNumber: '13800138001',
+                personnelStatus: 'AVAILABLE',
+                scheduleStatus: 'SCHEDULED',
+                scheduleDisplay: '早班 08:00-16:00'
+            },
+            {
+                personnelId: 105,
+                personnelName: '李四',
+                teamName: '生产二班',
+                phoneNumber: '13800138002',
+                personnelStatus: 'BUSY',
+                scheduleStatus: 'SCHEDULED',
+                scheduleDisplay: '中班 16:00-24:00'
+            },
+            {
+                personnelId: 110,
+                personnelName: '王五',
+                teamName: '生产三班',
+                phoneNumber: '13800138003',
+                personnelStatus: 'AVAILABLE',
+                scheduleStatus: 'SCHEDULED',
+                scheduleDisplay: '夜班 00:00-08:00'
+            }
+        ];
+
+        // 打开工时派工对话框
+        function openWorkHourDialog() {
+            console.log('🔧 打开工时派工对话框');
+            alert('此功能需要集成到实际的Vue应用中才能使用。\n请在实际的派工页面中测试工时派工功能。');
+        }
+
+        // 测试排班明细功能
+        function testScheduleDetail(personnelId, personnelName) {
+            console.log(`📅 测试排班明细功能 - 人员ID: ${personnelId}, 姓名: ${personnelName || '未知'}`);
+            
+            // 查找人员数据
+            const personnel = mockPersonnelData.find(p => p.personnelId === personnelId) || {
+                personnelId: personnelId,
+                personnelName: personnelName || `测试人员${personnelId}`,
+                teamName: '测试班组',
+                phoneNumber: '13800138000',
+                personnelStatus: 'AVAILABLE',
+                scheduleStatus: 'SCHEDULED',
+                scheduleDisplay: '测试排班'
+            };
+
+            console.log('人员数据:', personnel);
+
+            // 模拟调用父组件的排班明细方法
+            if (window.parent && window.parent.handleShowScheduleDetail) {
+                console.log('调用父组件的排班明细方法');
+                window.parent.handleShowScheduleDetail(personnel);
+            } else {
+                // 如果无法调用父组件方法，显示测试信息
+                showScheduleDetailTest(personnel);
+            }
+        }
+
+        // 显示排班明细测试信息
+        function showScheduleDetailTest(personnel) {
+            const testInfo = `
+排班明细测试
+================
+人员信息：
+- ID: ${personnel.personnelId}
+- 姓名: ${personnel.personnelName}
+- 班组: ${personnel.teamName}
+- 状态: ${personnel.personnelStatus}
+- 排班: ${personnel.scheduleDisplay}
+
+API调用：
+- getPersonnelScheduleDetail(${personnel.personnelId})
+- getDispatchHistory(${personnel.personnelId}, 10)
+
+期望结果：
+1. 弹出排班明细对话框
+2. 显示人员基本信息
+3. 显示详细排班表格
+4. 显示派工历史记录
+5. 如果无数据显示相应提示
+            `;
+
+            alert(testInfo);
+            console.log(testInfo);
+        }
+
+        // 批量测试排班明细
+        function testMultipleScheduleDetail() {
+            console.log('📅 批量测试排班明细功能');
+            
+            mockPersonnelData.forEach((personnel, index) => {
+                setTimeout(() => {
+                    console.log(`测试第${index + 1}个人员的排班明细:`, personnel.personnelName);
+                    testScheduleDetail(personnel.personnelId, personnel.personnelName);
+                }, index * 500); // 每500ms测试一个
+            });
+        }
+
+        // 测试批量派工
+        function testBatchDispatch() {
+            console.log('🔧 测试批量派工功能');
+            alert('批量派工功能需要在实际的Vue应用中测试。\n请在派工页面中选择多个任务进行批量派工测试。');
+        }
+
+        // 重置测试数据
+        function resetTestData() {
+            console.log('🔄 重置测试数据');
+            localStorage.removeItem('test-personnel-data');
+            localStorage.removeItem('test-schedule-data');
+            console.log('测试数据已重置');
+            alert('测试数据已重置');
+        }
+
+        // 显示调试信息
+        function showDebugInfo() {
+            const debugInfo = document.getElementById('debug-info');
+            const info = `
+当前时间: ${new Date().toLocaleString()}
+用户代理: ${navigator.userAgent}
+页面URL: ${window.location.href}
+本地存储: ${JSON.stringify(localStorage, null, 2)}
+模拟人员数据: ${JSON.stringify(mockPersonnelData, null, 2)}
+            `;
+            
+            debugInfo.textContent = info;
+            debugInfo.style.display = debugInfo.style.display === 'none' ? 'block' : 'none';
+        }
+
+        // 清空控制台
+        function clearConsole() {
+            console.clear();
+            console.log('📝 控制台已清空 - 工时派工测试页面');
+        }
+
+        // 页面加载完成后的初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('📝 工时派工测试页面已加载');
+            console.log('可用测试功能：');
+            console.log('- openWorkHourDialog(): 打开工时派工对话框');
+            console.log('- testScheduleDetail(personnelId, personnelName): 测试排班明细');
+            console.log('- testMultipleScheduleDetail(): 批量测试排班明细');
+            console.log('- testBatchDispatch(): 测试批量派工');
+            console.log('- resetTestData(): 重置测试数据');
+            console.log('- showDebugInfo(): 显示调试信息');
+        });
+
+        // 暴露测试方法到全局作用域，方便在控制台中调用
+        window.testScheduleDetail = testScheduleDetail;
+        window.openWorkHourDialog = openWorkHourDialog;
+        window.testMultipleScheduleDetail = testMultipleScheduleDetail;
+        window.testBatchDispatch = testBatchDispatch;
+        window.resetTestData = resetTestData;
+        window.showDebugInfo = showDebugInfo;
+        window.clearConsole = clearConsole;
+    </script>
+</body>
+</html>

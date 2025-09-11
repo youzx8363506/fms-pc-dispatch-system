@@ -1,0 +1,430 @@
+// personnel-table.scss - 人员表格组件样式
+
+@import '../variables/colors';
+@import '../variables/spacing';
+@import '../variables/typography';
+@import '../mixins/components';
+
+.personnel-table-wrapper {
+  // === 工具栏样式已移除 - 现在在PersonnelToolbar.vue中定义 ===
+
+  // === 卡片视图容器样式 ===
+  .personnel-card-view {
+    overflow-y: auto;
+    border: 1px solid $border-color-light;
+    border-radius: 6px;
+    background: $bg-color-lighter;
+    
+    .card-container {
+      padding: $spacing-md;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 420px));
+      gap: $spacing-md;
+      justify-content: start;
+      
+      // 响应式设计
+      @media (max-width: 900px) {
+        grid-template-columns: 1fr;
+      }
+      
+      @media (min-width: 1400px) {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+  }
+
+  // === 工时派工表格样式 ===
+  .work-hour-dispatch-table {
+    :deep(.editable-column) {
+      background-color: #fff3cd !important;
+      
+      .cell {
+        padding: 4px 8px;
+      }
+    }
+    
+    :deep(.el-table__header) th {
+      background-color: $bg-color-lighter;
+    }
+    
+    :deep(.has-conflict) {
+      background-color: $danger-color-extra-light !important;
+      
+      .cell {
+        border: 1px solid $danger-color;
+      }
+    }
+  }
+  
+  // === 标准工时信息样式 ===
+  .standard-time-info {
+    text-align: center;
+    font-size: $font-size-xs;
+    
+    .time-value {
+      font-weight: font-weight(semibold);
+      color: $text-color-primary;
+    }
+    
+    .time-breakdown {
+      color: $text-color-secondary;
+      font-size: 10px;
+    }
+  }
+
+  .dynamic-standard-time-info {
+    text-align: center;
+    font-size: $font-size-xs;
+    padding: 4px;
+    
+    .time-total {
+      font-weight: font-weight(semibold);
+      color: $primary-color;
+      font-size: 13px;
+      margin-bottom: 2px;
+    }
+    
+    .time-breakdown {
+      color: $text-color-secondary;
+      font-size: 10px;
+      margin-bottom: 2px;
+    }
+    
+    .time-source {
+      color: $success-color;
+      font-size: 9px;
+      font-weight: font-weight(medium);
+      background-color: $primary-color-extra-light;
+      border-radius: 2px;
+      padding: 1px 3px;
+    }
+  }
+  
+  // === 可用工时样式 ===
+  .available-hours {
+    text-align: center;
+    font-weight: font-weight(semibold);
+    color: $success-color;
+  }
+  
+  // === 工时统计样式 ===
+  .work-hour-stats {
+    .stat-item {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      margin: 2px 0;
+      
+      .stat-label {
+        color: $text-color-secondary;
+      }
+      
+      .stat-value {
+        font-weight: font-weight(medium);
+        
+        &.over-utilized {
+          color: $danger-color;
+        }
+        
+        &.high-utilized {
+          color: $warning-color;
+        }
+        
+        &.normal-utilized {
+          color: $success-color;
+        }
+        
+        &.low-utilized {
+          color: $text-color-secondary;
+        }
+      }
+    }
+  }
+  
+  // === 表格页脚样式 ===
+  .table-footer {
+    margin-top: 10px;
+    padding: 10px;
+    background-color: $bg-color-light;
+    border-radius: $card-border-radius;
+    
+    .summary-stats {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+      
+      .stat-item {
+        font-size: 13px;
+        color: $text-color-regular;
+      }
+    }
+  }
+}
+
+// === 排班时间和明细显示样式 ===
+.schedule-time-with-detail {
+  .schedule-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    
+    .schedule-time {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      
+      i {
+        font-size: $font-size-sm;
+      }
+      
+      .time-display {
+        font-size: $font-size-xs;
+        font-weight: font-weight(medium);
+        color: $text-color-primary;
+      }
+    }
+    
+    .detail-link {
+      font-size: 11px;
+    }
+  }
+  
+  .no-schedule {
+    @include flex-center;
+    gap: 4px;
+    color: $warning-color;
+    font-size: $font-size-xs;
+    
+    span {
+      color: $text-color-secondary;
+    }
+  }
+}
+
+// === 人员信息合并列样式 ===
+.personnel-info-combined {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+  padding: $spacing-sm 4px;
+  
+  .personnel-main-info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $spacing-sm;
+    
+    .personnel-name {
+      font-size: $font-size-sm;
+      font-weight: font-weight(semibold);
+      color: $text-color-primary;
+    }
+    
+    .personnel-status-tag {
+      margin-left: auto;
+    }
+  }
+  
+  .personnel-secondary-info {
+    display: flex;
+    align-items: center;
+    gap: $spacing-sm;
+    
+    .gender-tag {
+      flex-shrink: 0;
+    }
+    
+    .team-info {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: $font-size-xs;
+      color: $warning-color;
+      font-weight: font-weight(medium);
+      
+      i {
+        color: $text-color-secondary;
+        font-size: $font-size-xs;
+      }
+    }
+  }
+  
+  .personnel-phone-info {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: $text-color-secondary;
+    margin-top: 2px;
+    
+    i {
+      color: $text-color-secondary;
+      font-size: $font-size-xs;
+    }
+  }
+}
+
+// === 工时状态合并列样式（包含标准工时） ===
+.work-hours-combined {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px;
+  
+  .dispatched-hours-row,
+  .available-hours-row,
+  .standard-hours-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    
+    .hours-label {
+      font-size: 9px;
+      color: $text-color-secondary;
+      font-weight: font-weight(medium);
+      min-width: 26px;
+      text-align: left;
+    }
+    
+    .time-value {
+      font-size: 10px;
+      font-weight: font-weight(semibold);
+      font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+      letter-spacing: 0.2px;
+      padding: 1px 2px;
+      border-radius: 2px;
+      min-width: 65px;
+      text-align: center;
+    }
+  }
+  
+  .dispatched-hours-row .time-value {
+    color: $warning-color;
+    background-color: $warning-color-extra-light;
+    border: 1px solid $warning-color-lighter;
+  }
+  
+  .available-hours-row .time-value {
+    color: $success-color;
+    background-color: $success-color-extra-light;
+    border: 1px solid $success-color-lighter;
+  }
+  
+  .standard-hours-row .time-value {
+    color: $primary-color;
+    background-color: $primary-color-extra-light;
+    border: 1px solid $primary-color-lighter;
+  }
+}
+
+// === 保留原有已排产工时信息样式（兼容性） ===
+.dispatched-hours-info {
+  text-align: center;
+  
+  .time-value {
+    font-size: 13px;
+    font-weight: font-weight(semibold);
+    color: $warning-color;
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+    letter-spacing: 0.5px;
+    display: inline-block;
+    padding: 2px 4px;
+    background-color: $warning-color-extra-light;
+    border-radius: 3px;
+    border: 1px solid $warning-color-lighter;
+  }
+}
+
+// === 排产数量输入单元格样式 ===
+.quantity-input-cell {
+  @include flex-center;
+  
+  :deep(.el-input-number) {
+    .el-input__inner {
+      text-align: center;
+      font-weight: font-weight(medium);
+      color: $primary-color;
+    }
+  }
+}
+
+// === 批量操作栏样式已移除 - 现在在BatchOperationBar.vue中定义 ===
+
+// === 选中行高亮 ===
+.el-table__body tr.selected-row {
+  background-color: $primary-color-extra-light !important;
+  
+  td {
+    background-color: transparent !important;
+  }
+}
+
+// === 岗位与考勤合并列样式 ===
+.position-attendance-combined {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  
+  .position-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px;
+    max-width: 140px;
+    
+    .el-tag {
+      max-width: 80px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 10px;
+      padding: 1px 4px;
+      line-height: 1.2;
+    }
+    
+    .no-position {
+      color: $text-color-placeholder;
+      font-size: 11px;
+      font-style: italic;
+    }
+  }
+  
+  .attendance-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    color: $text-color-regular;
+    font-size: 11px;
+    
+    .el-icon-time {
+      font-size: 10px;
+      color: $text-color-secondary;
+    }
+    
+    .attendance-text {
+      font-weight: font-weight(medium);
+    }
+  }
+}
+
+// === 响应式设计 ===
+@media (max-width: 768px) {
+  .personnel-table-wrapper {
+    .table-footer .summary-stats {
+      flex-direction: column;
+      gap: $spacing-sm;
+      align-items: flex-start;
+    }
+  }
+  
+  .personnel-info-combined {
+    .personnel-team-info,
+    .personnel-phone-info {
+      font-size: 11px;
+    }
+  }
+}

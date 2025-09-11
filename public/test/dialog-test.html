@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>派工对话框默认设备测试</title>
+  <link rel="stylesheet" href="https://unpkg.com/element-ui@2.15.6/lib/theme-chalk/index.css">
+  <style>
+    #app {
+      padding: 20px;
+    }
+    .test-section {
+      margin: 20px 0;
+      padding: 20px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+    }
+    .test-title {
+      font-size: 18px;
+      font-weight: bold;
+      margin-bottom: 10px;
+      color: #333;
+    }
+    .log-area {
+      height: 300px;
+      overflow-y: auto;
+      border: 1px solid #ccc;
+      padding: 10px;
+      background: #f5f5f5;
+      font-family: monospace;
+      font-size: 12px;
+    }
+    .log-item {
+      margin: 2px 0;
+      padding: 2px 5px;
+    }
+    .log-success {
+      color: green;
+    }
+    .log-error {
+      color: red;
+    }
+    .log-info {
+      color: blue;
+    }
+    .log-warn {
+      color: orange;
+    }
+    .personnel-table {
+      margin: 20px 0;
+    }
+    .status-indicator {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 5px;
+    }
+    .status-ok {
+      background: #67C23A;
+    }
+    .status-fail {
+      background: #F56C6C;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <h1>人员派工默认设备选择测试</h1>
+    
+    <!-- 控制面板 -->
+    <div class="test-section">
+      <div class="test-title">测试控制</div>
+      <el-button type="primary" @click="initTest">初始化测试数据</el-button>
+      <el-button type="success" @click="testDefaultEquipment">测试默认设备选择</el-button>
+      <el-button type="warning" @click="clearEquipment">清空设备选择</el-button>
+      <el-button @click="clearLogs">清空日志</el-button>
+    </div>
+
+    <!-- 数据展示 -->
+    <div class="test-section">
+      <div class="test-title">人员设备分配状态</div>
+      <el-table :data="personnelList" border style="width: 100%">
+        <el-table-column prop="personnelId" label="人员ID" width="80"></el-table-column>
+        <el-table-column prop="personnelName" label="人员姓名" width="100"></el-table-column>
+        <el-table-column prop="workstationId" label="工位ID" width="80"></el-table-column>
+        <el-table-column prop="workstationName" label="工位名称" width="120"></el-table-column>
+        <el-table-column label="分配设备" width="200">
+          <template slot-scope="scope">
+            <el-select
+              v-model="personnelEquipmentMap[scope.row.personnelId]"
+              placeholder="选择设备"
+              size="small"
+              @change="handleEquipmentChange(scope.row, $event)"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="equipment in getWorkstationEquipment(scope.row.workstationId)"
+                :key="equipment.machineryId"
+                :label="`${equipment.machineryCode} - ${equipment.machineryName}`"
+                :value="equipment.machineryId"
+              ></el-option>
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="选中设备ID" width="100">
+          <template slot-scope="scope">
+            <span :class="personnelEquipmentMap[scope.row.personnelId] ? 'log-success' : 'log-error'">
+              {{ personnelEquipmentMap[scope.row.personnelId] || '未选择' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="标准工时" width="150">
+          <template slot-scope="scope">
+            <div v-if="personnelStandardTimeMap[scope.row.personnelId]">
+              <div>人工: {{ personnelStandardTimeMap[scope.row.personnelId].manual }}秒</div>
+              <div>机器: {{ personnelStandardTimeMap[scope.row.personnelId].machine }}秒</div>
+            </div>
+            <span v-else>--</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <!-- 日志输出 -->
+    <div class="test-section">
+      <div class="test-title">
+        测试日志 
+        <span class="status-indicator" :class="testPassed ? 'status-ok' : 'status-fail'"></span>
+        {{ testPassed ? '测试通过' : '测试未通过' }}
+      </div>
+      <div class="log-area" ref="logArea">
+        <div v-for="(log, index) in logs" :key="index" :class="['log-item', 'log-' + log.type]">
+          [{{ log.time }}] {{ log.message }}
+        </div>
+      </div>
+    </div>
+
+    <!-- 数据状态 -->
+    <div class="test-section">
+      <div class="test-title">数据状态监控</div>
+      <el-row :gutter="20">
+        <el-col :span="12">
+          <div><strong>personnelEquipmentMap:</strong></div>
+          <pre>{{ JSON.stringify(personnelEquipmentMap, null, 2) }}</pre>
+        </el-col>
+        <el-col :span="12">
+          <div><strong>workstationEquipmentMap:</strong></div>
+          <pre>{{ JSON.stringify(workstationEquipmentMap, null, 2) }}</pre>
+        </el-col>
+      </el-row>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/vue@2.6.12/dist/vue.js"></script>
+  <script src="https://unpkg.com/element-ui@2.15.6/lib/index.js"></script>
+  <script>
+    new Vue({
+      el: '#app',
+      data() {
+        return {
+          // 测试数据
+          personnelList: [],
+          personnelEquipmentMap: {},
+          personnelStandardTimeMap: {},
+          workstationEquipmentMap: {},
+          
+          // 测试状态
+          logs: [],
+          testPassed: false
+        }
+      },
+      
+      mounted() {
+        this.addLog('info', '测试页面已加载');
+        this.initTest();
+      },
+      
+      methods: {
+        // 初始化测试数据
+        initTest() {
+          this.addLog('info', '开始初始化测试数据...');
+          
+          // 模拟人员数据
+          this.personnelList = [
+            {
+              personnelId: 104,
+              personnelName: '张三',
+              workstationId: 10,
+              workstationName: '工位A'
+            },
+            {
+              personnelId: 105,
+              personnelName: '李四',
+              workstationId: 10,
+              workstationName: '工位A'
+            },
+            {
+              personnelId: 106,
+              personnelName: '王五',
+              workstationId: 12,
+              workstationName: '工位B'
+            }
+          ];
+          
+          // 模拟工位设备数据
+          this.workstationEquipmentMap = {
+            10: [
+              { machineryId: 216, machineryCode: 'EQ001', machineryName: '设备1', standardManualTime: 120, standardMachineTime: 180 },
+              { machineryId: 217, machineryCode: 'EQ002', machineryName: '设备2', standardManualTime: 100, standardMachineTime: 200 },
+              { machineryId: 218, machineryCode: 'EQ003', machineryName: '设备3', standardManualTime: 150, standardMachineTime: 150 }
+            ],
+            12: [
+              { machineryId: 219, machineryCode: 'EQ004', machineryName: '设备4', standardManualTime: 90, standardMachineTime: 210 },
+              { machineryId: 220, machineryCode: 'EQ005', machineryName: '设备5', standardManualTime: 110, standardMachineTime: 190 }
+            ]
+          };
+          
+          this.addLog('success', `初始化完成: ${this.personnelList.length}个人员，${Object.keys(this.workstationEquipmentMap).length}个工位`);
+        },
+        
+        // 测试默认设备选择
+        async testDefaultEquipment() {
+          this.addLog('info', '========== 开始测试默认设备选择 ==========');
+          this.testPassed = false;
+          
+          // 清空现有选择
+          this.personnelEquipmentMap = {};
+          this.personnelStandardTimeMap = {};
+          
+          // 等待DOM更新
+          await this.$nextTick();
+          
+          let successCount = 0;
+          let failCount = 0;
+          
+          // 为每个人员设置默认设备
+          for (const personnel of this.personnelList) {
+            this.addLog('info', `处理人员: ${personnel.personnelName} (ID: ${personnel.personnelId})`);
+            
+            // 获取工位设备列表
+            const equipmentList = this.getWorkstationEquipment(personnel.workstationId);
+            
+            if (equipmentList && equipmentList.length > 0) {
+              const firstEquipment = equipmentList[0];
+              this.addLog('info', `  找到 ${equipmentList.length} 个可用设备`);
+              this.addLog('info', `  选择第一个设备: ${firstEquipment.machineryCode} (ID: ${firstEquipment.machineryId})`);
+              
+              // 使用Vue.set设置默认设备
+              this.$set(this.personnelEquipmentMap, personnel.personnelId, firstEquipment.machineryId);
+              
+              // 设置标准工时
+              this.$set(this.personnelStandardTimeMap, personnel.personnelId, {
+                manual: firstEquipment.standardManualTime,
+                machine: firstEquipment.standardMachineTime,
+                total: firstEquipment.standardManualTime + firstEquipment.standardMachineTime
+              });
+              
+              // 验证设置是否成功
+              await this.$nextTick();
+              
+              const setValue = this.personnelEquipmentMap[personnel.personnelId];
+              if (setValue === firstEquipment.machineryId) {
+                this.addLog('success', `  ✓ 成功设置默认设备: ${setValue}`);
+                successCount++;
+              } else {
+                this.addLog('error', `  ✗ 设置失败! 期望: ${firstEquipment.machineryId}, 实际: ${setValue}`);
+                failCount++;
+              }
+            } else {
+              this.addLog('warn', `  工位 ${personnel.workstationId} 没有可用设备`);
+              failCount++;
+            }
+          }
+          
+          // 强制更新视图
+          this.$forceUpdate();
+          
+          // 测试结果
+          this.addLog('info', '========== 测试完成 ==========');
+          this.addLog('info', `成功: ${successCount}, 失败: ${failCount}`);
+          
+          if (failCount === 0 && successCount > 0) {
+            this.testPassed = true;
+            this.addLog('success', '✓ 测试通过！所有人员都成功设置了默认设备');
+          } else {
+            this.testPassed = false;
+            this.addLog('error', '✗ 测试失败！部分人员未能正确设置默认设备');
+          }
+          
+          // 输出最终状态
+          this.addLog('info', '最终的personnelEquipmentMap:');
+          this.addLog('info', JSON.stringify(this.personnelEquipmentMap, null, 2));
+        },
+        
+        // 获取工位设备
+        getWorkstationEquipment(workstationId) {
+          return this.workstationEquipmentMap[workstationId] || [];
+        },
+        
+        // 处理设备变更
+        handleEquipmentChange(personnel, equipmentId) {
+          this.addLog('info', `用户手动选择: ${personnel.personnelName} -> 设备ID: ${equipmentId}`);
+          
+          if (equipmentId) {
+            // 查找设备信息
+            const equipmentList = this.getWorkstationEquipment(personnel.workstationId);
+            const equipment = equipmentList.find(eq => eq.machineryId === equipmentId);
+            
+            if (equipment) {
+              // 更新标准工时
+              this.$set(this.personnelStandardTimeMap, personnel.personnelId, {
+                manual: equipment.standardManualTime,
+                machine: equipment.standardMachineTime,
+                total: equipment.standardManualTime + equipment.standardMachineTime
+              });
+              this.addLog('success', `  更新标准工时: 人工=${equipment.standardManualTime}秒, 机器=${equipment.standardMachineTime}秒`);
+            }
+          } else {
+            // 清空标准工时
+            this.$delete(this.personnelStandardTimeMap, personnel.personnelId);
+            this.addLog('info', '  清空标准工时');
+          }
+        },
+        
+        // 清空设备选择
+        clearEquipment() {
+          this.personnelEquipmentMap = {};
+          this.personnelStandardTimeMap = {};
+          this.addLog('warn', '已清空所有设备选择');
+        },
+        
+        // 添加日志
+        addLog(type, message) {
+          const time = new Date().toLocaleTimeString();
+          this.logs.push({ type, message, time });
+          
+          // 自动滚动到底部
+          this.$nextTick(() => {
+            const logArea = this.$refs.logArea;
+            if (logArea) {
+              logArea.scrollTop = logArea.scrollHeight;
+            }
+          });
+        },
+        
+        // 清空日志
+        clearLogs() {
+          this.logs = [];
+          this.addLog('info', '日志已清空');
+        }
+      }
+    });
+  </script>
+</body>
+</html>
