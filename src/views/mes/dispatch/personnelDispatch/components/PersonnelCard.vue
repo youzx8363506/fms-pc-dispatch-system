@@ -64,7 +64,7 @@
           </div>
           <div class="info-cell">
             <div class="info-label">已派工时</div>
-            <div class="info-value assigned-hours">{{ formatWorkTime(personnel.assignedWorkHours) }}</div>
+            <div class="info-value assigned-hours">{{ correctAssignedWorkHours }}</div>
           </div>
         </div>
       </div>
@@ -133,6 +133,11 @@
                 placeholder="开始"
                 size="small"
                 class="time-picker-compact"
+                :popper-class="'time-picker-popper-constrained'"
+                popper-append-to-body
+                :picker-options="{
+                  selectableRange: '00:00:00 - 23:59:59'
+                }"
               />
               <span class="time-separator">-</span>
               <el-time-picker
@@ -143,6 +148,11 @@
                 placeholder="结束"
                 size="small"
                 class="time-picker-compact"
+                :popper-class="'time-picker-popper-constrained'"
+                popper-append-to-body
+                :picker-options="{
+                  selectableRange: '00:00:00 - 23:59:59'
+                }"
               />
             </div>
           </div>
@@ -175,6 +185,8 @@
 </template>
 
 <script>
+import { dispatchLog } from '@/utils/dispatch/monitoringSystem'
+
 export default {
   name: 'PersonnelCard',
   props: {
@@ -233,6 +245,59 @@ export default {
     };
   },
   computed: {
+    // 计算正确的已派工时（与表格模式保持完全一致）
+    correctAssignedWorkHours() {
+      const row = this.personnel;
+      if (!row) return '00:00:00';
+      
+      // 🎯 优先使用API返回的正确派工工时数据（与表格模式getDispatchedHoursToday保持一致）
+      if (row.dispatchedHours && typeof row.dispatchedHours === 'string' && row.dispatchedHours.includes(':')) {
+        console.log('✅ [PersonnelCard] 使用API返回的正确派工工时', {
+          personnelName: row.personnelName || row.userName,
+          personnelId: row.personnelId || row.userId,
+          apiDispatchedHours: row.dispatchedHours
+        });
+        return row.dispatchedHours;
+      }
+      
+      try {
+        // 获取设备ID并查找设备对象（与表格模式getDispatchedHoursToday保持一致）
+        const equipmentId = this.$parent.personnelEquipmentMap && this.$parent.personnelEquipmentMap[row.personnelId || row.userId];
+        let equipmentObj = null;
+        if (equipmentId && this.$parent && this.$parent.equipmentList) {
+          equipmentObj = this.$parent.equipmentList.find(eq => 
+            eq.machineryId === equipmentId || 
+            eq.equipmentId === equipmentId ||
+            eq.id === equipmentId
+          );
+        }
+        
+        // 使用与表格模式相同的统计计算逻辑
+        if (this.$parent.rowStatistics) {
+          const statistics = this.$parent.rowStatistics.calculateAllStatistics(row, {
+            equipment: equipmentObj,
+            task: this.taskInfo || this.$parent.taskInfo || this.$parent.taskStandardTime || this.$parent.currentTaskInfo || {}
+          });
+          
+          dispatchLog.card(`PersonnelCard计算结果`, {
+            personnelName: row.personnelName || row.userName,
+            statistics: statistics,
+            dispatched: statistics.dispatched,
+            displayValue: statistics.dispatched.display
+          });
+          
+          return statistics.dispatched.display;
+        }
+        
+        // 降级方案：返回原始数据
+        return row.assignedWorkHours || '00:00:00';
+        
+      } catch (error) {
+        dispatchLog.error('PersonnelCard计算已派工时出错', error);
+        return this.personnel.assignedWorkHours || '00:00:00';
+      }
+    },
+    
     // 获取设备计算状态
     isCalculatingEquipment() {
       return this.$parent.equipmentCalculatingMap && 
@@ -285,7 +350,7 @@ export default {
           
           if (total > 0) {
             const timeDisplay = formatTime(total)
-            console.log(`[PersonnelCard] 从设备程序获取标准工时 - ${this.personnel.personnelName}: ${timeDisplay}`)
+            dispatchLog.card(`从设备程序获取标准工时 - ${this.personnel.personnelName}`, timeDisplay)
             return timeDisplay
           }
           
@@ -297,7 +362,7 @@ export default {
             
             if (taskTotal > 0) {
               const timeDisplay = formatTime(taskTotal)
-              console.log(`[PersonnelCard] 从任务默认获取标准工时 - ${this.personnel.personnelName}: ${timeDisplay}`)
+              dispatchLog.card(`从任务默认获取标准工时 - ${this.personnel.personnelName}`, timeDisplay)
               return timeDisplay
             }
           }
@@ -308,23 +373,23 @@ export default {
       const standardTimeData = this.personnelStandardTimeMap[personnelId];
         
       if (standardTimeData && standardTimeData.totalTimeDisplay) {
-        console.log(`[PersonnelCard] 从standardTimeMap获取标准工时: ${standardTimeData.totalTimeDisplay}`)
+        dispatchLog.card(`从standardTimeMap获取标准工时`, standardTimeData.totalTimeDisplay)
         return standardTimeData.totalTimeDisplay;
       }
       
       // 从派工信息或人员信息中获取标准工时显示
       if (this.personnel.dispatchInfo && this.personnel.dispatchInfo.standardTimeDisplay) {
-        console.log(`[PersonnelCard] 从dispatchInfo获取标准工时: ${this.personnel.dispatchInfo.standardTimeDisplay}`)
+        dispatchLog.card(`从dispatchInfo获取标准工时`, this.personnel.dispatchInfo.standardTimeDisplay)
         return this.personnel.dispatchInfo.standardTimeDisplay;
       }
       
       if (this.personnel.standardTimeDisplay) {
-        console.log(`[PersonnelCard] 从personnel获取标准工时: ${this.personnel.standardTimeDisplay}`)
+        dispatchLog.card(`从personnel获取标准工时`, this.personnel.standardTimeDisplay)
         return this.personnel.standardTimeDisplay;
       }
       
       // 如果没有计算好的显示，返回默认值
-      console.log(`[PersonnelCard] 使用默认标准工时: 00:00:00`)
+      dispatchLog.card(`使用默认标准工时`, '00:00:00')
       return "00:00:00";
     },
     
@@ -364,6 +429,11 @@ export default {
       }
       
       return "系统默认";
+    },
+    
+    // 🔧 Vue 2 关键修复：计算属性用于监听dispatchQuantity，避免深度监听影响checkbox性能
+    personnelDispatchQuantity() {
+      return this.personnel && this.personnel.dispatchQuantity;
     }
   },
   watch: {
@@ -386,22 +456,38 @@ export default {
       }
     },
     'personnel.dispatchQuantity': {
-      handler() {
+      handler(newVal, oldVal) {
+        console.log('🔄 [PersonnelCard] dispatchQuantity字段变化:', {
+          personnelName: this.personnel.personnelName || this.personnel.userName,
+          oldVal,
+          newVal
+        });
         this.syncLocalData();
-      }
+      },
+      immediate: true
     },
     // 监听设备ID变化，确保快捷设置能触发标准工时计算
     selectedEquipmentId: {
       handler(newEquipmentId, oldEquipmentId) {
         // 避免初始化时触发
         if (oldEquipmentId !== undefined && newEquipmentId !== oldEquipmentId) {
-          console.log(`[PersonnelCard] 人员${this.personnel.personnelName}设备ID变化: ${oldEquipmentId} -> ${newEquipmentId}`)
+          dispatchLog.card(`人员${this.personnel.personnelName}设备ID变化`, `${oldEquipmentId} -> ${newEquipmentId}`)
           
           // 延迟触发设备变更，确保personnelEquipmentMap已更新
           this.$nextTick(() => {
             // 主动触发设备切换逻辑，与用户手动选择设备时保持一致
             this.handleEquipmentChange(newEquipmentId)
           })
+        }
+      },
+      immediate: true
+    },
+    // 🔧 Vue 2 关键修复：使用计算属性监听dispatchQuantity，避免深度监听影响checkbox性能
+    personnelDispatchQuantity: {
+      handler(newQuantity, oldQuantity) {
+        if (newQuantity !== undefined && newQuantity !== this.localQuantity) {
+          console.log(`🔄 [PersonnelCard] dispatchQuantity变化: {personnelName: ${this.personnel.personnelName}, oldVal: ${this.localQuantity}, newVal: ${newQuantity}}`);
+          this.localQuantity = Number(newQuantity);
         }
       },
       immediate: true
@@ -420,7 +506,18 @@ export default {
       this.localEndTime = this.getDispatchEndTime();
       this.localQuantity = this.getDispatchQuantity();
       
-      console.log('🔄 [PersonnelCard] 同步本地数据:', {
+      console.log(`🔄 [PersonnelCard syncLocalData] 同步本地数据: {personnelName: ${this.personnel.personnelName}, localStartTime: ${this.localStartTime}, localEndTime: ${this.localEndTime}, localQuantity: ${this.localQuantity}}`);
+      
+      console.log('🔄 [PersonnelCard syncLocalData] 同步本地数据:', {
+        personnelName: this.personnel.personnelName || this.personnel.userName,
+        localStartTime: this.localStartTime,
+        localEndTime: this.localEndTime,
+        localQuantity: this.localQuantity,
+        personnelDispatchQuantity: this.personnel.dispatchQuantity,
+        personnelDispatchInfo: this.personnel.dispatchInfo
+      });
+      
+      dispatchLog.data('同步本地数据', {
         personnelName: this.personnel.personnelName || this.personnel.userName,
         localStartTime: this.localStartTime,
         localEndTime: this.localEndTime,
@@ -473,7 +570,7 @@ export default {
     getDispatchQuantity() {
       // 🔧 快捷设置支持：优先从dispatchQuantity字段获取
       if (this.personnel.dispatchQuantity !== undefined && this.personnel.dispatchQuantity !== null) {
-        console.log(`[PersonnelCard] 人员${this.personnel.personnelName}获取数量: ${this.personnel.dispatchQuantity}`)
+        dispatchLog.card(`人员${this.personnel.personnelName}获取数量`, this.personnel.dispatchQuantity)
         return Number(this.personnel.dispatchQuantity)
       }
       
@@ -584,7 +681,7 @@ export default {
           // 传递设备ID而不是设备对象，与表格模式一致
           this.$emit('equipment-change', this.personnel, Number(equipmentId));
         } else {
-          console.warn(`PersonnelCard - 未找到设备信息: ${equipmentId}`)
+          dispatchLog.warn(`PersonnelCard - 未找到设备信息`, equipmentId)
           this.$emit('equipment-change', this.personnel, null);
         }
       } else {
@@ -600,7 +697,7 @@ export default {
 
     // 处理数量变化
     handleQuantityChange(quantity) {
-      console.log('📊 [PersonnelCard] handleQuantityChange被调用:', {
+      dispatchLog.event('PersonnelCard handleQuantityChange被调用', {
         personnelName: this.personnel.personnelName || this.personnel.userName,
         oldQuantity: this.getDispatchQuantity(),
         newQuantity: quantity,
@@ -626,7 +723,7 @@ export default {
 
     // 处理开始时间变化
     handleStartTimeChange(time) {
-      console.log('🚀 [PersonnelCard] handleStartTimeChange被调用:', {
+      dispatchLog.time('PersonnelCard handleStartTimeChange被调用', {
         personnelName: this.personnel.personnelName || this.personnel.userName,
         oldTime: this.getDispatchStartTime(),
         newTime: time,
@@ -648,7 +745,7 @@ export default {
 
     // 处理结束时间变化
     handleEndTimeChange(time) {
-      console.log('🚀 [PersonnelCard] handleEndTimeChange被调用:', {
+      dispatchLog.time('PersonnelCard handleEndTimeChange被调用', {
         personnelName: this.personnel.personnelName || this.personnel.userName,
         oldTime: this.getDispatchEndTime(),
         newTime: time,
@@ -897,9 +994,15 @@ export default {
   margin-bottom: 12px;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
-  overflow: hidden;
+  overflow: visible; // 改为visible以允许下拉面板显示，但需要配合其他约束
   max-width: 420px;
   width: 100%;
+  
+  // 确保时间选择器下拉面板不会超出视口
+  .dispatch-section {
+    position: relative;
+    overflow: visible; // 允许下拉面板显示
+  }
 
   &:hover {
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
@@ -1160,10 +1263,30 @@ export default {
             display: flex;
             align-items: center;
             gap: 3px; // 减少内部间距
+            position: relative; // 为时间选择器下拉面板提供定位参考
 
             .time-picker-compact {
-              flex: 0 0 95px; // 固定宽度，避免过度拉伸
-              min-width: 95px; // 确保能完整显示HH:mm:ss格式
+              flex: 0 0 100px; // 增加宽度从95px到100px
+              min-width: 100px; // 确保能完整显示HH:mm:ss格式
+              max-width: 105px; // 防止过度拉伸
+              
+              // 约束下拉面板在卡片内部
+              :deep(.el-time-panel) {
+                position: absolute;
+                z-index: 2000;
+                left: 0;
+                top: 100%;
+                transform: none;
+                max-width: 280px; // 限制面板最大宽度
+                overflow-x: auto; // 允许水平滚动
+              }
+              
+              // 确保输入框样式
+              :deep(.el-input__inner) {
+                font-size: 11px;
+                padding: 0 8px;
+                text-align: center;
+              }
             }
 
             .time-separator {
@@ -1171,6 +1294,7 @@ export default {
               color: #6c757d;
               font-weight: 600;
               margin: 0 2px; // 减少分隔符两侧间距
+              flex-shrink: 0; // 防止分隔符被压缩
             }
           }
         }
@@ -1279,9 +1403,16 @@ export default {
           .dispatch-item {
             .time-range {
               .time-picker-compact {
-                flex: 0 0 95px; // 在小屏幕上也保持固定宽度
-                min-width: 95px; // 确保能完整显示HH:mm:ss格式
+                flex: 0 0 100px; // 在小屏幕上也保持固定宽度，与主样式保持一致
+                min-width: 100px; // 确保能完整显示HH:mm:ss格式
                 max-width: 110px;
+                
+                // 小屏幕下的时间面板约束
+                :deep(.el-time-panel) {
+                  max-width: 260px; // 小屏幕下进一步限制宽度
+                  left: auto;
+                  right: 0; // 右对齐避免超出屏幕
+                }
               }
             }
           }
@@ -1319,6 +1450,59 @@ export default {
         }
       }
     }
+  }
+}
+</style>
+
+<style lang="scss">
+// 全局样式：约束时间选择器的下拉面板
+.time-picker-popper-constrained {
+  max-width: 300px !important;
+  
+  .el-time-panel {
+    max-width: 280px !important;
+    overflow: hidden;
+    
+    .el-time-panel__content {
+      overflow-x: auto;
+      max-width: 100%;
+      
+      &::-webkit-scrollbar {
+        height: 4px;
+      }
+      
+      &::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 2px;
+      }
+      
+      &::-webkit-scrollbar-thumb {
+        background: #c1c1c1;
+        border-radius: 2px;
+        
+        &:hover {
+          background: #a1a1a1;
+        }
+      }
+    }
+  }
+  
+  // 针对小屏幕的响应式调整
+  @media (max-width: 768px) {
+    max-width: 260px !important;
+    
+    .el-time-panel {
+      max-width: 240px !important;
+    }
+  }
+  
+  // 确保弹窗在视口范围内
+  &[x-placement^="bottom"] {
+    transform-origin: center top;
+  }
+  
+  &[x-placement^="top"] {
+    transform-origin: center bottom;
   }
 }
 </style>

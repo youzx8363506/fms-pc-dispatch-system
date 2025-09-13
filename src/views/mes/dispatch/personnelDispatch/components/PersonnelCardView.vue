@@ -28,6 +28,7 @@
 
 <script>
 import PersonnelCard from './PersonnelCard'
+import { useRowStatistics } from '@/composables/dispatch/useRowStatistics'
 
 export default {
   name: 'PersonnelCardView',
@@ -74,6 +75,16 @@ export default {
       default: () => ({})
     }
   },
+  
+  // 🔧 添加data函数来初始化rowStatistics，修复卡片模式已派工时显示问题
+  data() {
+    const rowStatistics = useRowStatistics()
+    
+    return {
+      rowStatistics: rowStatistics
+    }
+  },
+  
   methods: {
     /**
      * 判断人员是否被选中

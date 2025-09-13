@@ -94,24 +94,54 @@ service.interceptors.response.use(res => {
     }
       return Promise.reject('无效的会话，或者会话已过期，请重新登录。')
     } else if (code === 500) {
-      Message({
-        message: msg,
-        type: 'error'
-      })
+      // 🔧 修复派工重复错误提示：对于派工相关的API，不在axios层面显示错误提示
+      const isDispatchAPI = res.config.url && (
+        res.config.url.includes('/mes/dispatch/personnel') || 
+        res.config.url.includes('/dispatch/personnel') ||
+        res.config.url.includes('batch-create')
+      )
+      
+      if (!isDispatchAPI) {
+        // 非派工API才显示系统级错误提示
+        Message({
+          message: msg,
+          type: 'error'
+        })
+      }
+      
       // 如果有详细数据，将其附加到错误对象中
       const error = new Error(msg)
-      if (res && res.data && res.data.data) {
+      if (res && res.data) {
         error.responseData = res.data  // 将完整响应数据附加到错误对象
-        console.log('=== 500错误包含的详细数据 ===')
-        console.log(JSON.stringify(res.data, null, 2))
-        console.log('===============================')
+        if (!isDispatchAPI) {
+          console.log('=== 500错误包含的详细数据 ===')
+          console.log(JSON.stringify(res.data, null, 2))
+          console.log('===============================')
+        }
       }
       return Promise.reject(error)
     } else if (code !== 200) {
-      Notification.error({
-        title: msg
-      })
-      return Promise.reject('error')
+      // 🔧 修复派工重复错误提示：对于派工相关的API，不在axios层面显示错误提示
+      // 让组件层面统一处理错误显示，避免双重提示
+      const isDispatchAPI = res.config.url && (
+        res.config.url.includes('/mes/dispatch/personnel') || 
+        res.config.url.includes('/dispatch/personnel') ||
+        res.config.url.includes('batch-create')
+      )
+      
+      if (!isDispatchAPI) {
+        // 非派工API才显示系统级错误提示
+        Notification.error({
+          title: msg
+        })
+      }
+      
+      // 对于派工API，将完整错误信息返回给组件处理
+      const error = new Error(msg)
+      if (res && res.data) {
+        error.responseData = res.data  // 将完整响应数据附加到错误对象
+      }
+      return Promise.reject(error)
     } else {
       return res.data
     }

@@ -329,7 +329,8 @@ export default {
         // 向父组件发送清空设备事件
         this.$emit('apply-settings', settingsData)
         
-        this.$message.success('已清空所有人员的设备设置')
+        // 🔧 取消设备清空成功提示，避免过多的消息干扰
+        // this.$message.success('已清空所有人员的设备设置')
       }).catch(() => {
         // 用户取消操作
       })

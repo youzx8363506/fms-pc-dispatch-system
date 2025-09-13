@@ -59,7 +59,7 @@
       </span>
     </div>
 
-    <!-- 第二行：结束时间标签和组件 -->
+    <!-- 第二行：结束时间标签、组件和派工结果 -->
     <div class="time-row" :style="{display: 'flex', alignItems: 'center'}">
       <span class="field-label" 
             :style="{fontSize: '11px', color: '#606266', whiteSpace: 'nowrap', 
@@ -79,8 +79,36 @@
           :class="{ 'has-conflict': hasConflict || personnel.hasConflict }"
         />
       </div>
-      <!-- 为了对齐，添加占位符 -->
-      <span v-if="showConflictIndicator" :style="{width: '18px', marginLeft: '4px'}"></span>
+      
+      <!-- 派工结果状态指示器 -->
+      <div class="dispatch-result-indicator" :style="{marginLeft: '6px', display: 'flex', alignItems: 'center'}">
+        <el-tooltip 
+          v-if="getDispatchResult().status === 'failed'"
+          :content="getDispatchResult().message"
+          placement="top"
+          :open-delay="300"
+        >
+          <i class="el-icon-error" :style="{color: '#F56C6C', fontSize: '14px', cursor: 'help'}"></i>
+        </el-tooltip>
+        
+        <i 
+          v-else-if="getDispatchResult().status === 'success'"
+          class="el-icon-success"
+          :style="{color: '#67C23A', fontSize: '14px'}"
+        ></i>
+        
+        <i 
+          v-else-if="getDispatchResult().status === 'processing'"
+          class="el-icon-loading"
+          :style="{color: '#409EFF', fontSize: '14px', animation: 'rotate 1s linear infinite'}"
+        ></i>
+        
+        <i 
+          v-else-if="showConflictIndicator"
+          class="el-icon-minus"
+          :style="{color: '#C0C4CC', fontSize: '14px'}"
+        ></i>
+      </div>
     </div>
 
     <!-- 排产数量输入 -->
@@ -213,14 +241,20 @@ export default {
     showConflictIndicator: {
       type: Boolean,
       default: true
+    },
+    
+    // 派工结果状态（来自父组件的 dispatchResultMap）
+    dispatchResult: {
+      type: Object,
+      default: () => ({ status: 'none', message: '' })
     }
   },
   
   data() {
     return {
-      // 时间选择器配置
+      // 时间选择器配置 - 🔧 修复：支持24小时全时段选择，包括夜班时间
       timePickerOptions: {
-        selectableRange: '06:00:00 - 22:00:00'
+        selectableRange: '00:00:00 - 23:59:59'
       },
       // 本地时间数据（用于避免computed循环依赖）
       localStartTime: '',
@@ -523,6 +557,62 @@ export default {
         field,
         personnel: this.personnel
       })
+    },
+    
+    /**
+     * 🔧 新增：获取派工结果状态
+     * @returns {Object} 包含status和message的对象
+     */
+    getDispatchResult() {
+      // 🔧 优先使用从父组件传入的派工结果状态（来自dispatchResultMap）
+      if (this.dispatchResult && this.dispatchResult.status && this.dispatchResult.status !== 'none') {
+        console.log(`🎯 [WorkHourEditCell] 使用父组件派工结果:`, {
+          personnelName: this.personnel?.personnelName || this.personnel?.realName,
+          dispatchResult: this.dispatchResult
+        })
+        return this.dispatchResult
+      }
+      
+      const personnel = this.personnel
+      if (!personnel) {
+        return { status: 'none', message: '' }
+      }
+      
+      // 检查是否有派工错误信息
+      if (personnel.dispatchError || personnel.errorMessage) {
+        return {
+          status: 'failed',
+          message: personnel.dispatchError || personnel.errorMessage || '派工失败'
+        }
+      }
+      
+      // 检查是否正在处理派工
+      if (personnel.dispatching || personnel.isDispatching) {
+        return {
+          status: 'processing',
+          message: '正在派工...'
+        }
+      }
+      
+      // 检查是否已成功派工
+      if (personnel.dispatched || personnel.isDispatched || 
+          (personnel.planStartTime && personnel.planEndTime && personnel.dispatchQuantity > 0)) {
+        return {
+          status: 'success',
+          message: '派工成功'
+        }
+      }
+      
+      // 检查是否有时间冲突
+      if (this.hasConflict || personnel.hasConflict) {
+        return {
+          status: 'failed',
+          message: this.conflictTip || personnel.conflictTip || '时间冲突'
+        }
+      }
+      
+      // 默认状态
+      return { status: 'none', message: '' }
     }
   }
 }
@@ -660,6 +750,15 @@ export default {
 
 // 旋转动画
 @keyframes rotating {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes rotate {
   from {
     transform: rotate(0deg);
   }

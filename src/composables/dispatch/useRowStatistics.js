@@ -6,42 +6,37 @@
  */
 
 import Vue from 'vue'
+import { dispatchLog } from '@/utils/dispatch/monitoringSystem'
+import { useReactiveStatistics } from './useReactiveStatistics'
 
-// 调试开关 - 只显示已排字段相关日志
-const DEBUG_ENABLED = true
-
-// 防抖日志输出，避免重复日志
+// 统一日志防抖处理，避免重复日志
 const logCache = new Map()
 const LOG_DEBOUNCE_TIME = 1000 // 1秒内相同消息只输出一次
 
-const debugLog = (message, ...args) => {
-  if (!DEBUG_ENABLED) return
+const debouncedStatisticsLog = (message, ...args) => {
+  const logKey = message + JSON.stringify(args[0])
+  const now = Date.now()
   
-  if (message.includes('已排工时') || message.includes('已排字段') || message.includes('已排产工时') || message.includes('calculateDispatchedHours')) {
-    const logKey = message + JSON.stringify(args[0])
-    const now = Date.now()
-    
-    // 检查是否在防抖时间内
-    if (logCache.has(logKey)) {
-      const lastTime = logCache.get(logKey)
-      if (now - lastTime < LOG_DEBOUNCE_TIME) {
-        return // 跳过重复日志
+  // 检查是否在防抖时间内
+  if (logCache.has(logKey)) {
+    const lastTime = logCache.get(logKey)
+    if (now - lastTime < LOG_DEBOUNCE_TIME) {
+      return // 跳过重复日志
+    }
+  }
+  
+  logCache.set(logKey, now)
+  dispatchLog.statistics(message, ...args)
+  
+  // 清理过期的日志缓存
+  if (logCache.size > 100) {
+    const expiredKeys = []
+    logCache.forEach((time, key) => {
+      if (now - time > LOG_DEBOUNCE_TIME * 10) { // 10秒后清理
+        expiredKeys.push(key)
       }
-    }
-    
-    logCache.set(logKey, now)
-    // console.log(`[已排字段] ${message}`, ...args)
-    
-    // 清理过期的日志缓存
-    if (logCache.size > 100) {
-      const expiredKeys = []
-      logCache.forEach((time, key) => {
-        if (now - time > LOG_DEBOUNCE_TIME * 10) { // 10秒后清理
-          expiredKeys.push(key)
-        }
-      })
-      expiredKeys.forEach(key => logCache.delete(key))
-    }
+    })
+    expiredKeys.forEach(key => logCache.delete(key))
   }
 }
 
@@ -49,6 +44,9 @@ const debugLog = (message, ...args) => {
  * 行级别统计Hook
  */
 export function useRowStatistics() {
+  // 获取反应性统计功能
+  const reactiveStatistics = useReactiveStatistics()
+  
   // 响应式状态
   const state = Vue.observable({
     // 统计数据缓存
@@ -76,13 +74,113 @@ export function useRowStatistics() {
 
     if (!personnel) return result
 
+    // 🔧 优先使用 useReactiveStatistics 中的 getRealDispatchedHours 方法
+    // 这个方法会正确处理后端返回的 dispatchedHours 字段
     try {
-      // 优先级1：通过当前派工时间段计算
+      const realHours = reactiveStatistics.getRealDispatchedHours(personnel, {}, {}, {})
+      if (realHours > 0) {
+        result.hours = realHours
+        result.minutes = realHours * 60
+        result.display = formatHoursToHMS(realHours)
+        result.source = 'getRealDispatchedHours'
+        
+        dispatchLog.detailedData('✅ 使用 getRealDispatchedHours 获取已派工时', {
+          personnelName: personnel.personnelName || personnel.userName,
+          personnelId: personnel.personnelId || personnel.userId,
+          realHours: realHours,
+          display: result.display,
+          source: result.source
+        })
+        
+        return result
+      }
+    } catch (error) {
+      dispatchLog.error('getRealDispatchedHours 调用失败', error)
+    }
+
+    // 🔧 添加详细的接口数据日志输出
+    // 🔍 完整展开JSON数据，查看后台真实返回的已派工时数据
+    dispatchLog.detailedData('calculateDispatchedHours 开始计算')
+    dispatchLog.detailedData('人员姓名', personnel.personnelName || personnel.userName)
+    dispatchLog.detailedData('人员ID', personnel.personnelId || personnel.userId)
+    
+    // 🔍 分字段输出人员数据，确保不被截断
+    dispatchLog.detailedData('接口返回的人员对象字段详情')
+    dispatchLog.detailedData('人员对象详细信息', {
+      teamName: personnel.teamName,
+      processStandardTime: personnel.processStandardTime,
+      personnelName: personnel.personnelName,
+      userId: personnel.userId,
+      userName: personnel.userName,
+      planStartTime: personnel.planStartTime,
+      planEndTime: personnel.planEndTime,
+      attendanceStatus: personnel.attendanceStatus,
+      workingHours: personnel.workingHours,
+      scheduleInfo: personnel.scheduleInfo,
+      allKeys: Object.keys(personnel)
+    })
+    
+    dispatchLog.detailedData('设备信息', equipment)
+    dispatchLog.detailedData('任务信息', task)
+
+    try {
+      // 优先级1：检测并处理跨天工时情况
+      if (personnel.planStartTime && personnel.planEndTime) {
+        const startTime = parseDateTime(personnel.planStartTime)
+        const endTime = parseDateTime(personnel.planEndTime)
+        
+        // 检测是否为跨天情况：结束时间小于开始时间
+        const isCrossDayShift = endTime < startTime
+        
+        if (isCrossDayShift) {
+          // 跨天班次：计算当天的工时部分（从开始时间到午夜24:00）
+          const endOfDay = new Date(startTime)
+          endOfDay.setHours(24, 0, 0, 0) // 设置为第二天的00:00:00，即当天的24:00
+          
+          const todayMinutes = (endOfDay - startTime) / (1000 * 60)
+          const todayHours = todayMinutes / 60
+          
+          // 格式化显示当天工时
+          const hours = Math.floor(todayHours)
+          const minutes = Math.floor((todayHours - hours) * 60)
+          const todayDisplay = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:00`
+          
+          result.minutes = todayMinutes
+          result.hours = todayHours
+          result.display = todayDisplay
+          result.source = 'crossDay-today-calculated'
+          
+          // 计算总工时（包括次日部分）用于调试
+          const nextDayStart = new Date(endTime)
+          nextDayStart.setDate(nextDayStart.getDate() + 1)
+          const totalMinutes = todayMinutes + (endTime.getHours() * 60 + endTime.getMinutes())
+          const totalHours = totalMinutes / 60
+          const totalDisplay = `${Math.floor(totalHours).toString().padStart(2, '0')}:${Math.floor((totalHours - Math.floor(totalHours)) * 60).toString().padStart(2, '0')}:00`
+          
+          dispatchLog.detailedData(`跨天工时处理 - ${personnel.personnelName || personnel.nickName}`, {
+            原始开始时间: personnel.planStartTime,
+            原始结束时间: personnel.planEndTime,
+            解析开始时间: startTime,
+            解析结束时间: endTime,
+            检测到跨天班次: true,
+            当天工时: todayDisplay,
+            总工时: totalDisplay,
+            当天分钟数: todayMinutes,
+            总分钟数: totalMinutes,
+            使用的显示值: result.display,
+            计算源: result.source
+          })
+          
+          return result
+        }
+      }
+      
+      // 优先级2：通过当前派工时间段计算（非跨天情况）
       if (personnel.planStartTime && personnel.planEndTime) {
         const start = parseDateTime(personnel.planStartTime)
         let end = parseDateTime(personnel.planEndTime)
         
-        debugLog(`[时间解析] ${personnel.personnelName || personnel.nickName}:`, {
+        debouncedStatisticsLog(`时间解析 - ${personnel.personnelName || personnel.nickName}:`, {
           原始开始: personnel.planStartTime,
           原始结束: personnel.planEndTime,
           解析开始: start,
@@ -115,7 +213,7 @@ export function useRowStatistics() {
           result.display = formatMinutesToHMS(result.minutes)
           result.source = 'currentDispatchTime'
           
-          debugLog(`[已排产工时计算详情] ${personnel.personnelName || personnel.nickName}:`, {
+          debouncedStatisticsLog(`已排产工时计算详情 - ${personnel.personnelName || personnel.nickName}:`, {
             开始时间: personnel.planStartTime,
             结束时间: personnel.planEndTime,
             解析开始: start,
@@ -131,7 +229,7 @@ export function useRowStatistics() {
         }
       }
       
-      // 优先级2：使用已有的 dispatchedHoursToday 字段（仅当有效值时）
+      // 优先级3：使用已有的 dispatchedHoursToday 字段（仅当有效值时）
       if (personnel.dispatchedHoursToday !== undefined && personnel.dispatchedHoursToday !== null) {
         // 处理时分秒格式
         if (typeof personnel.dispatchedHoursToday === 'string' && personnel.dispatchedHoursToday.includes(':') && personnel.dispatchedHoursToday !== '00:00:00') {
@@ -152,7 +250,7 @@ export function useRowStatistics() {
         }
       }
       
-      // 优先级3：使用 todayScheduledMinutes 字段
+      // 优先级4：使用 todayScheduledMinutes 字段
       else if (personnel.todayScheduledMinutes !== undefined && personnel.todayScheduledMinutes !== null) {
         result.minutes = parseFloat(personnel.todayScheduledMinutes) || 0
         result.hours = result.minutes / 60
@@ -177,7 +275,7 @@ export function useRowStatistics() {
         result.source = 'todayDispatchOrders'
       }
 
-      debugLog(`[已排产工时] ${personnel.personnelName || personnel.nickName}:`, result)
+      debouncedStatisticsLog(`已排产工时 - ${personnel.personnelName || personnel.nickName}`, result)
       
     } catch (error) {
       // 计算错误日志已禁用
@@ -252,7 +350,7 @@ export function useRowStatistics() {
       result.display = formatMinutesToHMS(result.minutes)
       result.source = 'calculated'
       
-      debugLog(`[可用工时] ${personnel.personnelName || personnel.nickName}:`, {
+      debouncedStatisticsLog(`可用工时 - ${personnel.personnelName || personnel.nickName}:`, {
         考勤时长: attendanceMinutes,
         已排产: dispatchedMinutes,
         可用: result.minutes,
@@ -324,7 +422,7 @@ export function useRowStatistics() {
         result.source = 'process'
       }
       
-      debugLog(`[标准工时] ${personnel.personnelName || personnel.nickName}:`, result)
+      debouncedStatisticsLog(`标准工时 - ${personnel.personnelName || personnel.nickName}`, result)
       
     } catch (error) {
       // 标准工时计算错误日志已禁用
@@ -376,7 +474,7 @@ export function useRowStatistics() {
         }
       }
       
-      debugLog(`[工时利用率] ${personnel.personnelName || personnel.nickName}:`, result)
+      debouncedStatisticsLog(`工时利用率 - ${personnel.personnelName || personnel.nickName}`, result)
       
     } catch (error) {
       // 工时利用率计算错误日志已禁用
@@ -407,11 +505,11 @@ export function useRowStatistics() {
     // 检查缓存
     if (!options.force && state.statisticsCache.has(cacheKey)) {
       const cached = state.statisticsCache.get(cacheKey)
-      debugLog(`[缓存命中] ${personnel.personnelName || personnel.nickName} 使用缓存统计数据`)
+      debouncedStatisticsLog(`缓存命中 - ${personnel.personnelName || personnel.nickName} 使用缓存统计数据`)
       return cached
     }
 
-    debugLog(`[统计计算开始] ${personnel.personnelName || personnel.nickName} (ID: ${personnelId})`)
+    debouncedStatisticsLog(`统计计算开始 - ${personnel.personnelName || personnel.nickName} (ID: ${personnelId})`)
 
     // 一次性计算所有需要的基础数据，避免重复计算
     const dispatched = calculateDispatchedHours(personnel, options.equipment, options.task)
@@ -427,7 +525,7 @@ export function useRowStatistics() {
       timestamp: Date.now()
     }
 
-    debugLog(`[统计计算完成] ${personnel.personnelName || personnel.nickName}:`, {
+    debouncedStatisticsLog(`统计计算完成 - ${personnel.personnelName || personnel.nickName}:`, {
       已排工时: dispatched.display,
       可用工时: available.display,
       标准工时: standard.display,
@@ -441,7 +539,7 @@ export function useRowStatistics() {
     if (state.statisticsCache.size > 100) {
       const firstKey = state.statisticsCache.keys().next().value
       state.statisticsCache.delete(firstKey)
-      debugLog('[缓存清理] 删除最老的缓存条目')
+      dispatchLog.debug('缓存清理 - 删除最老的缓存条目')
     }
 
     return statistics
@@ -511,6 +609,16 @@ export function useRowStatistics() {
     return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
   }
 
+  function formatHoursToHMS(hours) {
+    if (!hours || hours < 0) return '00:00:00'
+    
+    const wholeHours = Math.floor(hours)
+    const minutes = Math.floor((hours % 1) * 60)
+    const seconds = Math.floor(((hours % 1) * 60 % 1) * 60)
+    
+    return `${String(wholeHours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+  }
+
   function parseDateTime(dateTimeStr) {
     if (!dateTimeStr) return null
     
@@ -538,7 +646,7 @@ export function useRowStatistics() {
             const [_, hours, minutes, seconds] = timeMatch
             const paddedTime = `${hours.padStart(2, '0')}:${minutes}:${seconds}`
             fixedTimeStr = `${datePart} ${paddedTime}`
-            debugLog('[parseDateTime] 修复单位数小时:', { 
+            dispatchLog.time('parseDateTime 修复单位数小时', { 
               原始: dateTimeStr, 
               修复后: fixedTimeStr 
             })
@@ -553,7 +661,7 @@ export function useRowStatistics() {
         const today = new Date()
         const [hours, minutes, seconds] = dateTimeStr.split(':').map(Number)
         const result = new Date(today.getFullYear(), today.getMonth(), today.getDate(), hours, minutes, seconds)
-        debugLog('[parseDateTime] 解析仅时间格式:', { input: dateTimeStr, result })
+        dispatchLog.time('parseDateTime 解析仅时间格式', { input: dateTimeStr, result })
         return result
       }
       

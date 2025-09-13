@@ -145,7 +145,14 @@
           <div class="work-hours-combined">
             <div class="dispatched-hours-row">
               <span class="hours-label">已排:</span>
-              <span class="time-value">{{ getDispatchedHoursToday(scope.row) }}</span>
+              <el-tooltip 
+                :content="getDispatchedHoursDetail(scope.row)"
+                placement="top"
+                :open-delay="500"
+                :disabled="!hasDispatchedHours(scope.row)"
+              >
+                <span class="time-value dispatched-time-hover">{{ getDispatchedHoursToday(scope.row) }}</span>
+              </el-tooltip>
             </div>
             <div class="available-hours-row">
               <span class="hours-label">可用:</span>
@@ -229,7 +236,7 @@
       </el-table-column>
       
       <!-- 派工设定编辑列 -->
-      <el-table-column label="派工设定" width="180" class-name="editable-column">
+      <el-table-column label="派工设定" width="200" class-name="editable-column">
         <template slot-scope="scope">
           <div class="dispatch-setting-cell">
             <WorkHourEditCell
@@ -244,6 +251,7 @@
               :conflict-tip="scope.row.conflictTip || ''"
               :show-conflict-indicator="true"
               :show-quantity="false"
+              :dispatch-result="getDispatchResult(scope.row)"
               @time-change="handleTimeChange"
               @time-focus="handleTimeFocus"
               @time-blur="handleTimeBlur"
@@ -266,8 +274,9 @@
         </template>
       </el-table-column>
       
+      
       <!-- 工时统计列 -->
-      <el-table-column label="统计" min-width="80">
+      <el-table-column label="统计" min-width="120">
         <template slot-scope="scope">
           <div class="work-hour-stats" :key="`stats-${scope.row.personnelId}-${statisticsUpdateKey}`">
             <div class="stat-item">
@@ -317,15 +326,7 @@
 </template>
 
 <script>
-// 调试开关 - 只显示已排字段相关日志
-const DEBUG_ENABLED = false
-const debugLog = (message, ...args) => {
-  if (DEBUG_ENABLED && (message.includes('已排工时') || message.includes('已排字段') || message.includes('dispatched'))) {
-    console.log(`[已排字段] ${message}`, ...args)
-  }
-}
-const debugWarn = () => {}
-const debugError = () => {}
+import { dispatchLog } from '@/utils/dispatch/monitoringSystem'
 
 import VirtualScroller from '@/components/VirtualScroller'
 import PersonnelTableRow from './PersonnelTableRow'
@@ -428,7 +429,12 @@ export default {
       // 🔧 新增：数量映射表，避免直接修改row对象
       quantityMap: {},
       // 🔧 新增：时间映射表，避免直接修改row对象导致checkbox状态丢失
-      timeMap: {}
+      timeMap: {},
+      
+      // 🔧 新增：派工结果映射表，跟踪每个人员的派工状态
+      dispatchResultMap: {
+        // personnelId: { status: 'pending|processing|success|failed', message: '', timestamp: '' }
+      }
     }
   },
   
@@ -658,7 +664,7 @@ export default {
         })
         
       } catch (error) {
-        console.error('视觉状态同步失败:', error)
+        dispatchLog.error('视觉状态同步失败', error)
       } finally {
         setTimeout(() => {
           this.isSyncingSelection = false
@@ -675,7 +681,7 @@ export default {
       // 🔧 关键修复：确保返回稳定不变的字符串ID
       const id = row.personnelId || row.userId || row.id
       if (!id) {
-        console.warn('[PersonnelTableView] 行数据缺少稳定ID:', row)
+        dispatchLog.warn('PersonnelTableView 行数据缺少稳定ID', row)
         return `personnel_${row.personnelName}_${row.teamName || 'unknown'}`
       }
       return String(id)  // 转为字符串确保类型一致
@@ -830,6 +836,32 @@ export default {
     getDispatchedHoursToday(row) {
       if (!row) return '00:00:00'
       
+      // 🎯 优先使用API返回的正确派工工时数据
+      if (row.dispatchedHours && typeof row.dispatchedHours === 'string' && row.dispatchedHours.includes(':')) {
+        console.log('✅ 使用API返回的正确派工工时', {
+          personnelName: row.personnelName || row.userName,
+          personnelId: row.personnelId || row.userId,
+          apiDispatchedHours: row.dispatchedHours
+        })
+        return row.dispatchedHours
+      }
+      
+      // 🔧 添加详细日志输出来调试已派工时显示问题
+      dispatchLog.table('getDispatchedHoursToday 被调用', {
+        personnelName: row.personnelName || row.userName,
+        personnelId: row.personnelId || row.userId,
+        row_原始数据: row,
+        assignedWorkHours: row.assignedWorkHours,
+        dispatchedHours: row.dispatchedHours,
+        scheduledHours: row.scheduledHours,
+        dispatchQuantity: row.dispatchQuantity,
+        planStartTime: row.planStartTime,
+        planEndTime: row.planEndTime,
+        standardTime: row.standardTime,
+        standardManualTime: row.standardManualTime,
+        standardMachineTime: row.standardMachineTime
+      })
+      
       // 获取设备ID并查找设备对象
       const equipmentId = this.personnelEquipmentMap[row.personnelId || row.userId]
       let equipmentObj = null
@@ -841,10 +873,29 @@ export default {
         )
       }
       
+      dispatchLog.table('设备和任务信息', {
+        equipmentId,
+        equipmentObj: equipmentObj ? {
+          id: equipmentObj.id,
+          machineryId: equipmentObj.machineryId,
+          name: equipmentObj.machineryName || equipmentObj.name
+        } : null,
+        taskInfo: this.taskInfo,
+        taskStandardTime: this.taskStandardTime,
+        parentCurrentTaskInfo: this.$parent ? this.$parent.currentTaskInfo : null
+      })
+      
       // 使用新的统计计算逻辑，优先使用 taskInfo props
       const statistics = this.rowStatistics.calculateAllStatistics(row, {
         equipment: equipmentObj,
         task: this.taskInfo || this.taskStandardTime || this.$parent.currentTaskInfo || {}
+      })
+      
+      dispatchLog.statistics('统计计算结果', {
+        personnelName: row.personnelName || row.userName,
+        statistics: statistics,
+        dispatched: statistics.dispatched,
+        displayValue: statistics.dispatched.display
       })
       
       return statistics.dispatched.display
@@ -1024,7 +1075,7 @@ export default {
       
       // 处理NaN情况
       if (isNaN(rawHours) || isNaN(rawMinutes)) {
-        console.warn(`[getDispatchedHours] 检测到NaN值 - 人员: ${row.personnelName}, 原始hours: ${statistics.dispatched.hours}, 原始minutes: ${statistics.dispatched.minutes}`, {
+        dispatchLog.warn(`getDispatchedHours 检测到NaN值 - 人员: ${row.personnelName}`, {
           人员: row.personnelName,
           统计对象: statistics.dispatched,
           planStartTime: row.planStartTime,
@@ -1099,23 +1150,33 @@ export default {
       this.$emit('equipment-change', row, equipmentId)
     },
     handleQuantityChange(row, quantity) {
+      // 🔍 添加调用堆栈追踪，找出第二次调用的来源
+      console.log('🔥 [PersonnelTableView] handleQuantityChange调用详情:', {
+        personnel: row?.personnelName || row?.userName || 'unknown',
+        quantity: quantity,
+        quantityType: typeof quantity,
+        argumentsLength: arguments.length,
+        timestamp: new Date().toISOString(),
+        stackTrace: new Error().stack?.split('\n').slice(0, 8).join('\n')
+      })
+      
       // 🔍 添加详细调试日志来分析参数传递
-      console.log('🔍 [PersonnelTableView.handleQuantityChange] 详细调试:')
-      console.log('  - 参数1 row:', row)
-      console.log('  - 参数1类型:', typeof row)
-      console.log('  - 参数2 quantity:', quantity)
-      console.log('  - 参数2类型:', typeof quantity)
-      console.log('  - arguments.length:', arguments.length)
-      console.log('  - 所有arguments:', arguments)
+      dispatchLog.debug('PersonnelTableView.handleQuantityChange 详细调试', {
+        'row': row,
+        'rowType': typeof row,
+        'quantity': quantity,
+        'quantityType': typeof quantity,
+        'argumentsLength': arguments.length,
+        'allArguments': arguments
+      })
       
       // 🔧 检查是否是WorkHourEditCell传来的对象格式
       if (typeof row === 'object' && row.hasOwnProperty('value') && row.hasOwnProperty('personnel')) {
-        console.log('  - 检测到WorkHourEditCell格式: {value, personnel}')
+        dispatchLog.debug('检测到WorkHourEditCell格式: {value, personnel}')
         // 重新组织参数
         const actualPersonnel = row.personnel
         const actualQuantity = row.value
-        console.log('  - 重新组织后 actualPersonnel:', actualPersonnel)
-        console.log('  - 重新组织后 actualQuantity:', actualQuantity)
+        dispatchLog.debug('重新组织参数', { actualPersonnel, actualQuantity })
         
         // 递归调用，使用正确的参数
         return this.handleQuantityChange(actualPersonnel, actualQuantity)
@@ -1124,11 +1185,11 @@ export default {
       // 不直接修改row对象，避免触发表格重新渲染导致checkbox状态丢失
       // 更新映射表中的值
       const personnelId = row.personnelId || row.userId
-      console.log('  - 提取的personnelId:', personnelId)
+      dispatchLog.debug('提取的personnelId', personnelId)
       
       if (personnelId) {
         this.$set(this.quantityMap, personnelId, quantity)
-        console.log(`[PersonnelTableView] 更新数量映射 - 人员ID: ${personnelId}, 姓名: ${row.personnelName || row.userName}, 新数量: ${quantity}`)
+        dispatchLog.table(`更新数量映射 - 人员ID: ${personnelId}, 姓名: ${row.personnelName || row.userName}, 新数量: ${quantity}`)
       }
       
       // 触发统计更新
@@ -1181,7 +1242,7 @@ export default {
       // 从事件数据中提取人员信息和时间数据
       const { personnel, type, value, fullDateTime } = eventData
       
-      console.log('[PersonnelTableView] handleTimeChange 收到事件:', {
+      dispatchLog.time('handleTimeChange 收到事件', {
         personnelName: personnel?.personnelName,
         type,
         value,
@@ -1192,10 +1253,10 @@ export default {
       if (personnel) {
         if (type === 'start') {
           this.$set(personnel, 'planStartTime', fullDateTime)
-          console.log(`[PersonnelTableView] 设置 planStartTime: ${fullDateTime}`)
+          dispatchLog.time(`设置 planStartTime: ${fullDateTime}`)
         } else if (type === 'end') {
           this.$set(personnel, 'planEndTime', fullDateTime)
-          console.log(`[PersonnelTableView] 设置 planEndTime: ${fullDateTime}`)
+          dispatchLog.time(`设置 planEndTime: ${fullDateTime}`)
         }
       }
       
@@ -1258,7 +1319,7 @@ export default {
     },
     handleDispatchInfoDirectUpdate(dispatchInfo, personnel) {
       if (personnel && dispatchInfo) {
-        console.log('[PersonnelTableView] handleDispatchInfoDirectUpdate 开始:', {
+        dispatchLog.data('handleDispatchInfoDirectUpdate 开始', {
           personnelName: personnel.personnelName,
           dispatchInfo: dispatchInfo,
           currentPlanStartTime: personnel.planStartTime,
@@ -1304,7 +1365,7 @@ export default {
             if (fullStartTime !== this.timeMap[personnelId].planStartTime) {
               const oldValue = this.timeMap[personnelId].planStartTime
               this.$set(this.timeMap[personnelId], 'planStartTime', fullStartTime || '')
-              console.log(`[PersonnelTableView] 同步更新 planStartTime到timeMap:`, {
+              dispatchLog.data(`同步更新 planStartTime到timeMap`, {
                 personnelId: personnelId,
                 personnelName: personnel.personnelName,
                 oldValue: oldValue,
@@ -1328,7 +1389,7 @@ export default {
             // 更新timeMap中的planEndTime（即使是空值也要更新）
             if (fullEndTime !== this.timeMap[personnelId].planEndTime) {
               this.$set(this.timeMap[personnelId], 'planEndTime', fullEndTime || '')
-              console.log(`[PersonnelTableView] 同步更新 planEndTime到timeMap:`, {
+              dispatchLog.data(`同步更新 planEndTime到timeMap`, {
                 personnelId: personnelId,
                 personnelName: personnel.personnelName,
                 oldValue: this.timeMap[personnelId].planEndTime,
@@ -1339,7 +1400,7 @@ export default {
           }
         }
         
-        console.log('[PersonnelTableView] handleDispatchInfoDirectUpdate 完成:', {
+        dispatchLog.data('handleDispatchInfoDirectUpdate 完成', {
           personnelName: personnel.personnelName,
           updatedPlanStartTime: personnel.planStartTime,
           updatedPlanEndTime: personnel.planEndTime,
@@ -1356,7 +1417,7 @@ export default {
      * 供父组件在提交前同步数据使用
      */
     getQuantityMap() {
-      console.log('[PersonnelTableView] 获取当前数量映射:', this.quantityMap)
+      dispatchLog.data('获取当前数量映射', this.quantityMap)
       return { ...this.quantityMap }
     },
     
@@ -1365,7 +1426,7 @@ export default {
      */
     clearQuantityMap() {
       this.quantityMap = {}
-      console.log('[PersonnelTableView] 数量映射已清空')
+      dispatchLog.data('数量映射已清空')
     },
     
     /**
@@ -1373,7 +1434,7 @@ export default {
      * 供父组件在提交前同步数据使用
      */
     getTimeMap() {
-      console.log('[PersonnelTableView] 获取当前时间映射:', {
+      dispatchLog.data('获取当前时间映射', {
         timeMap: this.timeMap,
         timeMapKeys: Object.keys(this.timeMap),
         timeMapEntries: Object.entries(this.timeMap).map(([id, data]) => ({
@@ -1390,7 +1451,211 @@ export default {
      */
     clearTimeMap() {
       this.timeMap = {}
-      console.log('[PersonnelTableView] 时间映射已清空')
+      dispatchLog.data('时间映射已清空')
+    },
+    
+    /**
+     * 🔧 获取人员的派工结果状态
+     */
+    getDispatchResult(personnel) {
+      const personnelId = personnel.personnelId || personnel.userId
+      const result = this.dispatchResultMap[personnelId]
+      
+      if (!result) {
+        return {
+          status: 'pending',
+          message: '未派工',
+          timestamp: null
+        }
+      }
+      
+      return result
+    },
+    
+    /**
+     * 🔧 更新人员的派工结果状态
+     */
+    updateDispatchResult(personnelId, status, message = '', timestamp = null) {
+      this.$set(this.dispatchResultMap, personnelId, {
+        status,
+        message,
+        timestamp: timestamp || new Date().toISOString()
+      })
+      
+      console.log(`🎯 [派工结果] 人员${personnelId}状态更新为: ${status}`, message)
+    },
+    
+    /**
+     * 🔧 批量更新派工结果状态
+     */
+    batchUpdateDispatchResults(resultsArray) {
+      resultsArray.forEach(({ personnelId, status, message }) => {
+        this.updateDispatchResult(personnelId, status, message)
+      })
+    },
+    
+    /**
+     * 🔧 清空所有派工结果（在对话框关闭或重新派工时调用）
+     */
+    clearDispatchResults() {
+      this.dispatchResultMap = {}
+      console.log('🧹 [派工结果] 所有派工结果状态已清空')
+    },
+    
+    /**
+     * 🔧 判断是否有已派工时（用于控制tooltip显示）
+     */
+    hasDispatchedHours(personnel) {
+      const hoursDisplay = this.getDispatchedHoursToday(personnel)
+      return hoursDisplay && hoursDisplay !== '00:00:00' && hoursDisplay !== '0h'
+    },
+    
+    /**
+     * 🔧 获取已派工时的详细信息（用于tooltip显示）
+     * 修复：直接使用后端返回的fullDateTimeRange字段
+     */
+    getDispatchedHoursDetail(personnel) {
+      if (!personnel) return '无派工信息'
+      
+      const personnelName = personnel.personnelName || personnel.userName || '未知人员'
+      const personnelId = personnel.personnelId || personnel.userId
+      
+      // ✨ 新增：优先检查后端提供的fullDateTimeRange字段
+      if (personnel.fullDateTimeRange) {
+        return personnel.fullDateTimeRange
+      }
+      
+      // ✨ 新增：检查crossDayWorkHours对象中的fullDateTimeRange
+      if (personnel.crossDayWorkHours && personnel.crossDayWorkHours.fullDateTimeRange) {
+        return personnel.crossDayWorkHours.fullDateTimeRange
+      }
+      
+      // 原有的fallback逻辑：检查API数据映射
+      if (personnel.dispatchedHours && personnel.dispatchedHours !== '00:00:00') {
+        return `人员：${personnelName} 派工时长：${personnel.dispatchedHours}`
+      }
+      
+      // 降级处理：显示基本信息
+      const details = [`人员：${personnelName}`]
+      
+      // 优先级1：检查是否有当日派工记录列表
+      if (personnel.todayDispatchOrders && Array.isArray(personnel.todayDispatchOrders) && personnel.todayDispatchOrders.length > 0) {
+        details.push(`今日派工记录（${personnel.todayDispatchOrders.length} 条）：`)
+        
+        personnel.todayDispatchOrders.forEach((order, index) => {
+          const orderDetails = []
+          
+          // 工单编码
+          if (order.workorderCode || order.workOrderCode) {
+            orderDetails.push(`工单：${order.workorderCode || order.workOrderCode}`)
+          }
+          
+          // 任务名称
+          if (order.taskName || order.itemName) {
+            orderDetails.push(`任务：${order.taskName || order.itemName}`)
+          }
+          
+          // 派工时间段
+          if (order.planStartTime && order.planEndTime) {
+            const startTime = (order.planStartTime.split(' ')[1] || order.planStartTime).substring(0, 5)
+            const endTime = (order.planEndTime.split(' ')[1] || order.planEndTime).substring(0, 5)
+            orderDetails.push(`时间：${startTime}-${endTime}`)
+          }
+          
+          // 派工数量
+          if (order.dispatchQuantity || order.quantity) {
+            orderDetails.push(`数量：${order.dispatchQuantity || order.quantity}`)
+          }
+          
+          // 设备信息
+          if (order.machineryName || order.equipmentName) {
+            orderDetails.push(`设备：${order.machineryName || order.equipmentName}`)
+          }
+          
+          // 工时信息
+          if (order.estimatedHours || order.standardTime) {
+            const hours = order.estimatedHours || (order.standardTime / 3600).toFixed(1)
+            orderDetails.push(`工时：${hours}h`)
+          }
+          
+          details.push(`  ${index + 1}. ${orderDetails.join(' | ')}`)
+        })
+        
+        return details.join('\n')
+      }
+      
+      // 优先级2：检查当前派工信息（单条记录）
+      if (personnel.planStartTime && personnel.planEndTime) {
+        const startTime = (personnel.planStartTime.split(' ')[1] || personnel.planStartTime).substring(0, 5)
+        const endTime = (personnel.planEndTime.split(' ')[1] || personnel.planEndTime).substring(0, 5)
+        details.push(`当前派工时间：${startTime} - ${endTime}`)
+        
+        // 计算工时时长
+        const start = new Date(personnel.planStartTime)
+        const end = new Date(personnel.planEndTime)
+        if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+          let diffMinutes = (end - start) / (1000 * 60)
+          // 处理跨天情况
+          if (diffMinutes < 0) {
+            diffMinutes += 24 * 60
+          }
+          const hours = Math.floor(diffMinutes / 60)
+          const minutes = Math.floor(diffMinutes % 60)
+          details.push(`派工时长：${hours}小时${minutes}分钟`)
+        }
+        
+        // 派工数量
+        if (personnel.dispatchQuantity && personnel.dispatchQuantity > 0) {
+          details.push(`派工数量：${personnel.dispatchQuantity} 件`)
+        }
+        
+        // 当前设备信息
+        const equipmentId = this.personnelEquipmentMap[personnelId]
+        if (equipmentId && this.availableEquipment) {
+          const equipment = this.availableEquipment.find(eq => 
+            (eq.machineryId || eq.id) === Number(equipmentId)
+          )
+          if (equipment) {
+            details.push(`使用设备：${equipment.machineryName || equipment.name}`)
+          }
+        }
+        
+        // 工单信息
+        if (personnel.workorderCode || personnel.workOrderCode) {
+          details.push(`工单编码：${personnel.workorderCode || personnel.workOrderCode}`)
+        }
+        
+        // 任务信息
+        if (personnel.taskName || personnel.itemName) {
+          details.push(`任务名称：${personnel.taskName || personnel.itemName}`)
+        }
+        
+        return details.join('\n')
+      }
+      
+      // 优先级3：检查已派工时字段（显示累计信息）
+      const statistics = this.rowStatistics.calculateAllStatistics(personnel)
+      if (statistics && statistics.dispatched && statistics.dispatched.display !== '00:00:00') {
+        details.push(`今日已派工时：${statistics.dispatched.display}`)
+        
+        // 如果有可用工时信息，也显示
+        if (statistics.available && statistics.available.display !== '00:00:00') {
+          details.push(`剩余可用工时：${statistics.available.display}`)
+        }
+        
+        // 工时利用率
+        if (statistics.utilization) {
+          details.push(`工时利用率：${statistics.utilization.display}`)
+        }
+        
+        details.push('\n💡 提示：显示的是累计统计信息')
+        details.push('具体派工记录请查看甘特图或工单列表')
+        
+        return details.join('\n')
+      }
+      
+      // 无派工记录的情况
+      return `${personnelName}\n暂无派工记录\n\n状态：待派工`
     }
   },
   
@@ -1781,6 +2046,74 @@ export default {
         font-size: 13px;
         color: #909399;
         font-style: italic;
+      }
+    }
+  }
+  
+  // 🔧 派工结果列样式
+  .dispatch-result-column {
+    .dispatch-result-cell {
+      .dispatch-status {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 4px;
+        border-radius: 50%;
+        cursor: default;
+        width: 24px;
+        height: 24px;
+        margin: 0 auto;
+        box-sizing: border-box;
+        
+        i {
+          font-size: 14px;
+          line-height: 1;
+        }
+        
+        &.success {
+          color: #67C23A;
+          background-color: #f0f9ff;
+        }
+        
+        &.failed {
+          color: #F56C6C;
+          background-color: #fef0f0;
+          cursor: pointer;
+          
+          &:hover {
+            background-color: #fde2e2;
+          }
+        }
+        
+        &.processing {
+          color: #E6A23C;
+          background-color: #fdf6ec;
+          
+          .el-icon-loading {
+            animation: rotating 1s linear infinite;
+          }
+        }
+        
+        &.pending {
+          color: #909399;
+          background-color: #f4f4f5;
+        }
+      }
+    }
+  }
+  
+  // 🔧 工时状态显示样式 - 已派工时悬浮效果
+  .work-hours-combined {
+    .dispatched-hours-row {
+      .time-value.dispatched-time-hover {
+        cursor: help;
+        border-bottom: 1px dashed #409EFF;
+        transition: color 0.2s ease;
+        
+        &:hover {
+          color: #409EFF;
+          border-bottom-color: #409EFF;
+        }
       }
     }
   }

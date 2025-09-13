@@ -1603,9 +1603,11 @@ export default {
       this.editingRowId = personnel.personnelId
       this.editingFieldType = 'quantity'
       
-      // 🔧 修复：移除重复的事件发射，避免与父组件形成循环调用
-      // 父组件已经在监听子组件的quantity-change事件，不需要在这里再次发射
-      // this.$emit('quantity-change', personnel, quantity) // 删除这行避免循环
+      // 🔧 关键修复：必须向父组件发射数量变化事件，确保视图间数量同步
+      // 使用标志位防止循环调用
+      if (!this._isHandlingQuantityFromParent) {
+        this.$emit('quantity-change', personnel, quantity)
+      }
       
       this.eventDelegation.handleQuantityChange(personnel, quantity, this.createCommonContext({ eventHandlers: this.eventHandlers }))
       

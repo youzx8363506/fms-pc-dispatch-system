@@ -518,7 +518,10 @@ export class DispatchMonitor {
         exceeded: value - threshold
       }, tags)
       
-      console.warn(`[性能警告] ${metricName}: ${value}ms 超过阈值 ${threshold}ms`, tags)
+      const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+      if (config.enablePerformanceLog) {
+        console.warn(`[性能警告] ${metricName}: ${value}ms 超过阈值 ${threshold}ms`, tags)
+      }
     }
   }
 
@@ -567,7 +570,10 @@ export class DispatchMonitor {
     
     // 如果性能问题严重，可以触发其他处理逻辑
     if (event.data.exceeded > event.data.threshold * 0.5) { // 超过50%阈值
-      console.error('[严重性能问题]', event.data)
+      const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+      if (config.enableErrorLog) {
+        console.error('[严重性能问题]', event.data)
+      }
     }
   }
 
@@ -724,8 +730,10 @@ export class DispatchMonitor {
    * @param {Object} report - 监控报告
    */
   onReport(report) {
-    // 默认只在开发环境输出
-    if (process.env.NODE_ENV === 'development') {
+    // 通过全局配置控制日志输出
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    
+    if (config.enableMonitorReport && process.env.NODE_ENV === 'development') {
       console.log('[派工系统监控报告]', report)
     }
     
@@ -762,6 +770,37 @@ export class DispatchMonitor {
     this.startTime = Date.now()
     this.lastReportTime = this.startTime
   }
+}
+
+/**
+ * 全局监控配置 - 日志输出控制
+ * 扩展派工系统专用日志分类控制
+ */
+export const MONITOR_LOG_CONFIG = {
+  // === 通用监控日志 ===
+  enableMonitorReport: false,     // 控制派工系统监控报告输出
+  enablePerformanceLog: false,    // 控制性能日志输出
+  enableErrorLog: true,           // 控制错误日志输出
+  enableDebugLog: false,          // 控制调试日志输出
+  
+  // === 派工专用日志分类 ===
+  dispatchDebugLog: false,        // 派工调试日志 - 功能开发和问题排查
+  dispatchAPILog: false,          // 派工接口日志 - API调用和响应
+  dispatchCalculationLog: false,  // 派工计算日志 - 工时计算、数量验证等
+  dispatchEventLog: false,        // 派工事件日志 - 用户交互、状态变更
+  dispatchTimeLog: false,         // 派工时间日志 - 时间选择器、时间计算
+  dispatchDataLog: false,         // 派工数据日志 - 数据处理、同步更新
+  
+  // === 组件级别日志控制 ===
+  cardModeLog: false,             // 卡片模式相关日志
+  tableViewLog: false,            // 表格视图相关日志  
+  statisticsLog: false,           // 统计计算相关日志
+  validationLog: false,           // 数据验证相关日志
+  
+  // === 开发辅助日志 ===
+  detailedDataLog: false,         // 详细数据结构日志 - 用于开发调试
+  componentLifecycleLog: false,   // 组件生命周期日志
+  stateChangeLog: false           // 状态变更追踪日志
 }
 
 /**
@@ -863,6 +902,285 @@ export const monitorMixin = {
       })
     }
   }
+}
+
+/**
+ * 派工系统统一日志输出函数
+ * 根据配置控制不同类型的日志输出
+ */
+export const dispatchLog = {
+  /**
+   * 派工调试日志
+   */
+  debug: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.dispatchDebugLog) {
+      console.log(`🔧 [派工调试] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 派工API调用日志
+   */
+  api: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.dispatchAPILog) {
+      console.log(`🌐 [派工API] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 派工计算日志
+   */
+  calculation: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.dispatchCalculationLog) {
+      console.log(`📊 [派工计算] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 派工事件日志
+   */
+  event: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.dispatchEventLog) {
+      console.log(`⚡ [派工事件] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 派工时间处理日志
+   */
+  time: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.dispatchTimeLog) {
+      console.log(`🕐 [派工时间] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 派工数据处理日志
+   */
+  data: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.dispatchDataLog) {
+      console.log(`💾 [派工数据] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 卡片模式日志
+   */
+  card: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.cardModeLog) {
+      console.log(`🎴 [卡片模式] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 表格视图日志
+   */
+  table: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.tableViewLog) {
+      console.log(`📋 [表格视图] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 统计计算日志
+   */
+  statistics: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.statisticsLog) {
+      console.log(`📈 [统计计算] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 数据验证日志
+   */
+  validation: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.validationLog) {
+      console.log(`✅ [数据验证] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 详细数据日志
+   */
+  detailedData: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.detailedDataLog) {
+      console.log(`🔍 [详细数据] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 组件生命周期日志
+   */
+  lifecycle: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.componentLifecycleLog) {
+      console.log(`🔄 [组件周期] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 状态变更日志
+   */
+  stateChange: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.stateChangeLog) {
+      console.log(`🔀 [状态变更] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 错误日志（总是输出，除非完全禁用）
+   */
+  error: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.enableErrorLog) {
+      console.error(`❌ [派工错误] ${message}`, ...args)
+    }
+  },
+  
+  /**
+   * 警告日志
+   */
+  warn: (message, ...args) => {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    if (config.enableErrorLog) { // 使用错误日志的开关
+      console.warn(`⚠️ [派工警告] ${message}`, ...args)
+    }
+  }
+}
+
+/**
+ * 监控日志控制工具函数
+ */
+export const monitorLogControl = {
+  /**
+   * 禁用所有监控日志输出
+   */
+  disableAllLogs() {
+    Object.keys(MONITOR_LOG_CONFIG).forEach(key => {
+      MONITOR_LOG_CONFIG[key] = false
+    })
+    if (typeof window !== 'undefined') {
+      window.MONITOR_LOG_CONFIG = { ...MONITOR_LOG_CONFIG }
+    }
+    console.log('✅ 已禁用所有监控日志输出')
+  },
+  
+  /**
+   * 启用所有监控日志输出
+   */
+  enableAllLogs() {
+    Object.keys(MONITOR_LOG_CONFIG).forEach(key => {
+      MONITOR_LOG_CONFIG[key] = true
+    })
+    if (typeof window !== 'undefined') {
+      window.MONITOR_LOG_CONFIG = { ...MONITOR_LOG_CONFIG }
+    }
+    console.log('✅ 已启用所有监控日志输出')
+  },
+  
+  /**
+   * 设置特定日志类型的开关状态
+   * @param {string} logType - 日志类型
+   * @param {boolean} enabled - 是否启用
+   */
+  setLogType(logType, enabled) {
+    if (MONITOR_LOG_CONFIG.hasOwnProperty(logType)) {
+      MONITOR_LOG_CONFIG[logType] = enabled
+      if (typeof window !== 'undefined') {
+        window.MONITOR_LOG_CONFIG = { ...MONITOR_LOG_CONFIG }
+      }
+      console.log(`✅ ${logType} 日志已${enabled ? '启用' : '禁用'}`)
+    } else {
+      console.warn(`❌ 未知的日志类型: ${logType}`)
+    }
+  },
+  
+  /**
+   * 获取当前日志配置状态
+   */
+  getLogConfig() {
+    const config = typeof window !== 'undefined' && window.MONITOR_LOG_CONFIG || MONITOR_LOG_CONFIG
+    console.log('📋 当前监控日志配置:', config)
+    return config
+  },
+  
+  /**
+   * 启用派工调试模式（开发时使用）
+   */
+  enableDispatchDebug() {
+    this.setLogType('dispatchDebugLog', true)
+    this.setLogType('dispatchEventLog', true) 
+    this.setLogType('dispatchTimeLog', true)
+    this.setLogType('cardModeLog', true)
+    console.log('🔧 已启用派工调试模式')
+  },
+  
+  /**
+   * 启用派工数据追踪（数据问题排查）
+   */
+  enableDispatchDataTracking() {
+    this.setLogType('dispatchDataLog', true)
+    this.setLogType('statisticsLog', true)
+    this.setLogType('detailedDataLog', true)
+    this.setLogType('stateChangeLog', true)
+    console.log('💾 已启用派工数据追踪模式')
+  },
+  
+  /**
+   * 启用派工时间追踪（时间计算问题排查）
+   */
+  enableDispatchTimeTracking() {
+    this.setLogType('dispatchTimeLog', true)
+    this.setLogType('dispatchCalculationLog', true)
+    this.setLogType('statisticsLog', true)
+    console.log('🕐 已启用派工时间追踪模式')
+  },
+  
+  /**
+   * 启用派工接口追踪（API问题排查）
+   */
+  enableDispatchAPITracking() {
+    this.setLogType('dispatchAPILog', true)
+    this.setLogType('validationLog', true)
+    console.log('🌐 已启用派工接口追踪模式')
+  },
+  
+  /**
+   * 禁用所有派工日志（生产环境）
+   */
+  disableAllDispatchLogs() {
+    const dispatchLogTypes = [
+      'dispatchDebugLog', 'dispatchAPILog', 'dispatchCalculationLog',
+      'dispatchEventLog', 'dispatchTimeLog', 'dispatchDataLog',
+      'cardModeLog', 'tableViewLog', 'statisticsLog', 'validationLog',
+      'detailedDataLog', 'componentLifecycleLog', 'stateChangeLog'
+    ]
+    
+    dispatchLogTypes.forEach(logType => {
+      this.setLogType(logType, false)
+    })
+    
+    console.log('🚫 已禁用所有派工专用日志')
+  }
+}
+
+// 将控制函数和日志函数暴露到全局，方便调试
+if (typeof window !== 'undefined') {
+  window.dispatchLog = dispatchLog
+  window.monitorLogControl = monitorLogControl
+  window.MONITOR_LOG_CONFIG = { ...MONITOR_LOG_CONFIG }
 }
 
 export default DispatchMonitor

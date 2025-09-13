@@ -1022,7 +1022,7 @@ export default {
       )
       
       // 构建完整的时间（添加日期部分）
-      const today = new Date().toISOString().split('T')[0]
+      const today = new Date().toLocaleDateString('en-CA') // 🔧 修复时区问题：使用本地日期
       const planStartTime = `${today} ${this.batchSettings.planStartTime}`
       const planEndTime = `${today} ${this.batchSettings.planEndTime}`
       

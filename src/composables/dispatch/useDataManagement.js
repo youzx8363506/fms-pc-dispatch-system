@@ -425,7 +425,7 @@ export function useDataManagement() {
               const timeMatch = personnel.scheduleDisplay.match(/(\d{1,2}:\d{2}(?::\d{2})?)\s*[-~至到]?\s*(\d{1,2}:\d{2}(?::\d{2})?)/);
               if (timeMatch) {
                 const [, startTime, endTime] = timeMatch
-                const today = new Date().toISOString().split('T')[0]
+                const today = new Date().toLocaleDateString('en-CA') // 🔧 修复时区问题：使用本地日期
                 
                 // 补全时间格式
                 const formatTime = (time) => {
@@ -447,7 +447,7 @@ export function useDataManagement() {
             
             // 方法2：使用 shiftStartTime 和 shiftEndTime
             if (!personnel.planStartTime && hasShiftTime) {
-              const today = new Date().toISOString().split('T')[0]
+              const today = new Date().toLocaleDateString('en-CA') // 🔧 修复时区问题：使用本地日期
               
               // 处理不同格式的时间
               const formatShiftTime = (time) => {

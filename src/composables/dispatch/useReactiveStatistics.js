@@ -136,20 +136,56 @@ export function useReactiveStatistics() {
       state.isQuerying = true
       debugLog(`[数据库查询] 开始查询已排工时，人员数量: ${personnelIds.length}`, personnelIds)
 
+      // 🔧 修复时区问题：使用本地时间而不是UTC时间
+      const currentDate = new Date()
+      // ✅ 使用本地日期，避免UTC时区转换问题
+      const correctLocalDate = currentDate.toLocaleDateString('en-CA') // YYYY-MM-DD格式的本地日期
+      const finalDate = options.date || correctLocalDate
+
       const params = {
         personnelIds: personnelIds.join(','), // 转换数组为逗号分隔的字符串
-        date: options.date || new Date().toISOString().split('T')[0], // 默认今天
+        date: finalDate, // 使用修复时区后的日期
         excludeTaskId: options.excludeTaskId // 排除当前任务
       }
 
       const response = await getPersonnelDispatchedHours(params)
-      debugLog('[数据库查询] 查询结果:', response)
+      
+      // 🔧 详细输出JSON格式的接口返回数据
+      console.log('=== personnel/dispatched-hours 接口返回数据 START ===')
+      console.log('请求参数:', JSON.stringify(params, null, 2))
+      console.log('响应完整数据:', JSON.stringify(response, null, 2))
+      
+      if (response && response.data) {
+        console.log('响应data字段:', JSON.stringify(response.data, null, 2))
+        if (Array.isArray(response.data)) {
+          response.data.forEach((item, index) => {
+            console.log(`数据项[${index}]:`, JSON.stringify(item, null, 2))
+          })
+        }
+      }
+      console.log('=== personnel/dispatched-hours 接口返回数据 END ===')
+      
+      debugLog('[数据库查询] 接口调用完成', { 
+        date: params.date, 
+        personnelCount: params.personnelIds.split(',').length,
+        dataCount: response?.data?.length || 0 
+      })
 
       if (response && response.code === 200 && response.data) {
+        // 转换数组数据为对象映射格式，方便查找
+        const dispatchedHoursMap = {}
+        if (Array.isArray(response.data)) {
+          response.data.forEach(item => {
+            if (item.personnelId) {
+              dispatchedHoursMap[item.personnelId] = item
+            }
+          })
+        }
+        
         // 更新缓存
-        state.dbDispatchedHours = response.data
-        debugLog('[数据库查询] 已更新缓存:', state.dbDispatchedHours)
-        return response.data
+        state.dbDispatchedHours = dispatchedHoursMap
+        debugLog('[数据库查询] 已转换并更新缓存:', state.dbDispatchedHours)
+        return dispatchedHoursMap
       } else {
         console.warn('[数据库查询] 查询失败或无数据:', response)
         return {}
@@ -190,10 +226,14 @@ export function useReactiveStatistics() {
 
       // 0. 优先从数据库查询缓存获取已排工时
       const dbDispatchedData = state.dbDispatchedHours[personnelId]
-      if (dbDispatchedData && dbDispatchedData.totalSeconds) {
-        const hours = dbDispatchedData.totalSeconds / 3600
-        debugLog(`[调试] 从数据库缓存获取已排工时: ${personnelId} = ${hours}h (${dbDispatchedData.displayTime})`)
-        return hours
+      if (dbDispatchedData && dbDispatchedData.dispatchedHours) {
+        // 直接使用后端返回的dispatchedHours字段
+        const dispatchedTime = dbDispatchedData.dispatchedHours
+        if (typeof dispatchedTime === 'string' && dispatchedTime.includes(':')) {
+          const hours = convertTimeStringToHours(dispatchedTime)
+          debugLog(`[调试] 从数据库缓存获取已排工时: ${personnelId} = ${hours}h (${dispatchedTime})`)
+          return hours
+        }
       }
       
       // 1. 优先从派工映射中获取（最准确的数据源）

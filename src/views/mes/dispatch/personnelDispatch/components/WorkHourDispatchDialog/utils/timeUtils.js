@@ -77,7 +77,7 @@ export function formatTimeOnly(date) {
 export function parseTimeString(timeStr) {
   if (!timeStr || typeof timeStr !== 'string') return new Date();
   
-  const today = new Date().toISOString().split('T')[0];
+  const today = new Date().toLocaleDateString('en-CA'); // 🔧 修复时区问题：使用本地日期
   return new Date(`${today} ${timeStr}`);
 }
 

@@ -17,11 +17,8 @@
  */
 
 
-// 调试开关 - 设为 false 关闭所有调试日志
-const DEBUG_ENABLED = true
-const debugLog = DEBUG_ENABLED ? console.log : () => {}
-const debugWarn = DEBUG_ENABLED ? console.warn : () => {}
-const debugError = DEBUG_ENABLED ? console.error : () => {}
+// 引入统一的日志控制系统
+import { dispatchLog } from '@/utils/dispatch/monitoringSystem'
 
 export function useCardModeEvents() {
 
@@ -53,23 +50,47 @@ export function useCardModeEvents() {
       if (handlers?.onSelectionChange) {
         handlers.onSelectionChange(personnel, selected)
       } else {
-        debugWarn('[useCardModeEvents] 卡片选择处理器不存在，使用fallback逻辑')
+        dispatchLog.warn('卡片选择处理器不存在，使用fallback逻辑')
         
-        // Fallback逻辑
+        // Fallback逻辑 - 直接操作选择状态
         if (selected) {
-          personnelSelection?.addToSelection(personnel.personnelId)
+          // 添加到选择列表
+          if (!personnelSelection?.isPersonnelSelected?.(personnel)) {
+            internalSelection?.push(personnel)
+            selectedPersonnelIds?.push(personnel.personnelId)
+            dispatchLog.card('添加人员到选择列表', personnel.personnelName || personnel.userName)
+          }
         } else {
-          personnelSelection?.removeFromSelection(personnel.personnelId)
+          // 从选择列表移除
+          const selectedIndex = internalSelection?.findIndex(p => 
+            (p.personnelId || p.userId) === (personnel.personnelId || personnel.userId)
+          )
+          if (selectedIndex > -1) {
+            internalSelection?.splice(selectedIndex, 1)
+            const idIndex = selectedPersonnelIds?.indexOf(personnel.personnelId)
+            if (idIndex > -1) {
+              selectedPersonnelIds?.splice(idIndex, 1)
+            }
+            dispatchLog.card('从选择列表移除人员', personnel.personnelName || personnel.userName)
+          }
         }
         
-        $emit('selection-change', {
+        // 🔧 关键修复：同时触发 personnel-selection-change 和 selection-change 事件
+        // 确保父组件的 selectedPersonnelList 得到正确更新
+        const currentSelection = internalSelection || []
+        $emit('personnel-selection-change', [...currentSelection])
+        $emit('selection-change', [...currentSelection])
+        
+        // 发送兼容的卡片选择事件
+        $emit('card-selection-change', {
           personnel,
           selected,
-          selectedIds: selectedPersonnelIds
+          selectedIds: [...(selectedPersonnelIds || [])],
+          allSelected: [...currentSelection]
         })
       }
     } catch (error) {
-      debugError('[useCardModeEvents] 卡片选择变更处理失败:', error)
+      dispatchLog.error('卡片选择变更处理失败', error)
     }
   }
 
@@ -98,7 +119,7 @@ export function useCardModeEvents() {
       if (handlers?.onEquipmentChange) {
         await handlers.onEquipmentChange(personnel, machineryId)
       } else {
-        debugWarn('[useCardModeEvents] 卡片设备变更处理器不存在，使用fallback逻辑')
+        dispatchLog.warn('卡片设备变更处理器不存在，使用fallback逻辑')
         
         // Fallback逻辑
         if (handleEquipmentChange) {
@@ -112,7 +133,7 @@ export function useCardModeEvents() {
         })
       }
     } catch (error) {
-      debugError('[useCardModeEvents] 卡片设备变更处理失败:', error)
+      dispatchLog.error('卡片设备变更处理失败', error)
     }
   }
 
@@ -139,7 +160,7 @@ export function useCardModeEvents() {
       if (handlers?.onStandardTimeChange) {
         handlers.onStandardTimeChange(personnel, standardTime)
       } else {
-        debugWarn('[useCardModeEvents] 卡片标准工时变更处理器不存在，使用fallback逻辑')
+        dispatchLog.warn('卡片标准工时变更处理器不存在，使用fallback逻辑')
         
         // Fallback逻辑
         $emit('standard-time-change', {
@@ -149,7 +170,7 @@ export function useCardModeEvents() {
         })
       }
     } catch (error) {
-      debugError('[useCardModeEvents] 卡片标准工时变更处理失败:', error)
+      dispatchLog.error('卡片标准工时变更处理失败', error)
     }
   }
 
@@ -190,7 +211,7 @@ export function useCardModeEvents() {
         handlers.onStartTimeChange(personnel, startTime)
       } else {
         console.log('🕐 [useCardModeEvents] 使用fallback逻辑处理开始时间变更')
-        debugWarn('[useCardModeEvents] 卡片开始时间变更处理器不存在，使用fallback逻辑')
+        dispatchLog.warn('卡片开始时间变更处理器不存在，使用fallback逻辑')
         
         // Fallback逻辑
         $emit('start-time-change', {
@@ -201,7 +222,7 @@ export function useCardModeEvents() {
       }
     } catch (error) {
       console.error('🕐 [useCardModeEvents] 卡片开始时间变更处理失败:', error)
-      debugError('[useCardModeEvents] 卡片开始时间变更处理失败:', error)
+      dispatchLog.error('卡片开始时间变更处理失败', error)
     }
   }
 
@@ -242,7 +263,7 @@ export function useCardModeEvents() {
         handlers.onEndTimeChange(personnel, endTime)
       } else {
         console.log('🕐 [useCardModeEvents] 使用fallback逻辑处理结束时间变更')
-        debugWarn('[useCardModeEvents] 卡片结束时间变更处理器不存在，使用fallback逻辑')
+        dispatchLog.warn('卡片结束时间变更处理器不存在，使用fallback逻辑')
         
         // Fallback逻辑
         $emit('end-time-change', {
@@ -253,7 +274,7 @@ export function useCardModeEvents() {
       }
     } catch (error) {
       console.error('🕐 [useCardModeEvents] 卡片结束时间变更处理失败:', error)
-      debugError('[useCardModeEvents] 卡片结束时间变更处理失败:', error)
+      dispatchLog.error('卡片结束时间变更处理失败', error)
     }
   }
 
@@ -279,7 +300,7 @@ export function useCardModeEvents() {
       if (handlers?.onCardDispatch) {
         handlers.onCardDispatch(personnel)
       } else {
-        debugWarn('[useCardModeEvents] 卡片派工处理器不存在，使用fallback逻辑')
+        dispatchLog.warn('卡片派工处理器不存在，使用fallback逻辑')
         
         // Fallback逻辑
         $emit('card-dispatch', {
@@ -288,7 +309,7 @@ export function useCardModeEvents() {
         })
       }
     } catch (error) {
-      debugError('[useCardModeEvents] 卡片派工处理失败:', error)
+      dispatchLog.error('卡片派工处理失败', error)
     }
   }
 
@@ -314,7 +335,7 @@ export function useCardModeEvents() {
       if (handlers?.onViewDetails) {
         handlers.onViewDetails(personnel)
       } else {
-        debugWarn('[useCardModeEvents] 查看详情处理器不存在，使用fallback逻辑')
+        dispatchLog.warn('查看详情处理器不存在，使用fallback逻辑')
         
         // Fallback逻辑
         $emit('view-details', {
@@ -323,7 +344,7 @@ export function useCardModeEvents() {
         })
       }
     } catch (error) {
-      debugError('[useCardModeEvents] 查看详情处理失败:', error)
+      dispatchLog.error('查看详情处理失败', error)
     }
   }
 
@@ -349,7 +370,7 @@ export function useCardModeEvents() {
       if (handlers?.onCardEdit) {
         handlers.onCardEdit(personnel)
       } else {
-        debugWarn('[useCardModeEvents] 卡片编辑处理器不存在，使用fallback逻辑')
+        dispatchLog.warn('卡片编辑处理器不存在，使用fallback逻辑')
         
         // Fallback逻辑
         $emit('card-edit', {
@@ -358,7 +379,7 @@ export function useCardModeEvents() {
         })
       }
     } catch (error) {
-      debugError('[useCardModeEvents] 卡片编辑处理失败:', error)
+      dispatchLog.error('卡片编辑处理失败', error)
     }
   }
 

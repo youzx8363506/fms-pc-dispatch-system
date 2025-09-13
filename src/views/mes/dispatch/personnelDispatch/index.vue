@@ -85,7 +85,7 @@
     <WorkHourDispatchDialog 
       :visible.sync="workHourDispatchDialogVisible"
       :task-info="currentDispatchTask"
-      @success="handleWorkHourDispatchSuccess"
+      @dispatch-success="handleWorkHourDispatchSuccess"
       @close="handleWorkHourDispatchClose"
       @show-schedule-detail="handleShowScheduleDetail"
     />
@@ -285,6 +285,7 @@
 </template>
 
 <script>
+import { dispatchLog } from '@/utils/dispatch/monitoringSystem'
 import QueryConditions from './components/QueryConditions'
 import ScheduleTaskList from './components/ScheduleTaskList'
 import PersonnelInfoList from './components/PersonnelInfoList'
@@ -486,7 +487,7 @@ export default {
         this.scheduleTasks = response.data || []
         this.taskLoading = false
       }).catch(error => {
-        console.error('加载排产任务失败:', error)
+        dispatchLog.error('加载排产任务失败', error)
         this.taskLoading = false
       })
     },
@@ -496,15 +497,54 @@ export default {
      */
     loadAvailablePersonnel(workCenterId) {
       const query = workCenterId ? { workCenterId } : {}
+      
+      dispatchLog.api('开始加载人员列表', { query, workCenterId })
+      
       getPersonnelListWithSchedule(query).then(response => {
+        dispatchLog.api('接口返回完整数据', {
+          response: response,
+          responseData: response.data,
+          responseCode: response.data?.code,
+          personnelData: response.data?.data
+        })
+        
         if (response.data && response.data.code === 200) {
           this.availablePersonnel = response.data.data || []
+          
+          // 🔧 详细输出每个人员的工时相关字段
+          dispatchLog.detailedData('人员列表详细数据')
+          this.availablePersonnel.forEach((person, index) => {
+            dispatchLog.detailedData(`人员 ${index + 1}: ${person.personnelName || person.userName}`, {
+              personnelId: person.personnelId,
+              userId: person.userId,
+              assignedWorkHours: person.assignedWorkHours,
+              dispatchedHours: person.dispatchedHours,
+              scheduledHours: person.scheduledHours,
+              availableWorkHours: person.availableWorkHours,
+              dispatchQuantity: person.dispatchQuantity,
+              dispatchId: person.dispatchId,
+              planStartTime: person.planStartTime,
+              planEndTime: person.planEndTime,
+              standardTime: person.standardTime,
+              standardManualTime: person.standardManualTime,
+              standardMachineTime: person.standardMachineTime,
+              hasSchedule: person.hasSchedule,
+              scheduleDetail: person.scheduleDetail,
+              workHours: person.workHours,
+              完整对象: person
+            })
+          })
         } else {
+          dispatchLog.warn('主接口返回异常，使用兜底接口')
           // 兜底：使用原有API
           getPersonnelList(query).then(fallbackResponse => {
+            dispatchLog.api('兜底接口返回数据', {
+              fallbackResponse: fallbackResponse,
+              fallbackData: fallbackResponse.data
+            })
             this.availablePersonnel = fallbackResponse.data || []
           }).catch(fallbackError => {
-            console.error('兜底加载人员列表失败:', fallbackError)
+            dispatchLog.error('兜底加载人员列表失败', fallbackError)
             this.availablePersonnel = []
           })
         }
@@ -515,7 +555,7 @@ export default {
           this.loadGanttData()
         }
       }).catch(error => {
-        console.error('加载人员列表（包含排班信息）失败:', error)
+        dispatchLog.error('加载人员列表（包含排班信息）失败', error)
         // 发生错误时使用原有API作为兜底
         this.loadAvailablePersonnelFallback(workCenterId)
       })
@@ -541,7 +581,7 @@ export default {
           this.loadGanttData()
         }
       }).catch(error => {
-        console.error('兜底加载人员列表失败:', error)
+        dispatchLog.error('兜底加载人员列表失败', error)
         this.availablePersonnel = []
       })
     },
@@ -564,7 +604,7 @@ export default {
         this.ganttData = response.data || []
         this.ganttLoading = false
       }).catch(error => {
-        console.error('加载甘特图数据失败:', error)
+        dispatchLog.error('加载甘特图数据失败', error)
         this.ganttLoading = false
       })
     },
@@ -579,7 +619,7 @@ export default {
         this.ticketTotal = response.total || 0
         this.ticketLoading = false
       }).catch(error => {
-        console.error('加载工票列表失败:', error)
+        dispatchLog.error('加载工票列表失败', error)
         this.ticketLoading = false
       })
     },
@@ -602,6 +642,9 @@ export default {
      * 处理派工按钮点击
      */
     handleDispatchClick(task) {
+      console.log('=== ✅ handleDispatchClick 被调用 ===')
+      console.log('任务数据:', task)
+      
       // 修复任务信息映射，确保所有字段都有正确的值
       this.currentDispatchTask = {
         // 基础ID字段
@@ -653,6 +696,8 @@ export default {
         status: task.status
       }
       
+      console.log('设置 currentDispatchTask:', this.currentDispatchTask)
+      console.log('设置 workHourDispatchDialogVisible = true')
       this.workHourDispatchDialogVisible = true
     },
     
@@ -840,7 +885,7 @@ export default {
      */
     handleDispatchConfirm(dispatchParams) {
       // 处理派工参数，确保包含人员电话信息
-      console.log('派工参数:', dispatchParams)
+      dispatchLog.debug('派工参数', dispatchParams)
       
       // 如果有执行人员信息，确保包含电话号码
       if (dispatchParams.executionPersonnel && dispatchParams.executionPersonnel.length > 0) {
@@ -862,7 +907,7 @@ export default {
         dispatchType: 'MANUAL'
       }
       
-      console.log('API调用参数:', apiParams)
+      dispatchLog.api('API调用参数', apiParams)
       
       dispatchTasks(apiParams).then(response => {
         if (response.code === 200) {
@@ -877,7 +922,7 @@ export default {
           this.$modal.msgError(response.msg || '派工失败')
         }
       }).catch(error => {
-        console.error('派工失败:', error)
+        dispatchLog.error('派工失败', error)
         this.$modal.msgError('派工失败，请重试')
       })
     },
@@ -914,6 +959,9 @@ export default {
       this.loadGanttData()
       this.loadWorkTickets()
       
+      // 🔧 关键修复：刷新人员列表以更新派工状态
+      this.loadAvailablePersonnel(this.queryParams.workCenterId)
+      
       // 清理当前派工任务
       this.currentDispatchTask = null
     },
@@ -941,7 +989,7 @@ export default {
       if (this.$refs.scheduleDetailDialog) {
         this.$refs.scheduleDetailDialog.open(personnel)
       } else {
-        console.error('ScheduleDetailDialog组件未找到')
+        dispatchLog.error('ScheduleDetailDialog组件未找到')
         this.$message.error('无法打开排班详情对话框')
       }
       return
@@ -960,8 +1008,8 @@ export default {
         getPersonnelScheduleDetail(personnel.personnelId),
         getDispatchHistory(personnel.personnelId, 10) // 获取最近10条派工记录
       ]).then(([scheduleResponse, historyResponse]) => {
-        console.log('排班详情响应:', scheduleResponse)
-        console.log('派工历史响应:', historyResponse)
+        dispatchLog.debug('排班详情响应', scheduleResponse)
+        dispatchLog.debug('派工历史响应', historyResponse)
         
         if (scheduleResponse.code === 200) {
           // 后端返回的数据结构是 {code: 200, data: [...], msg: "操作成功"}
@@ -975,13 +1023,13 @@ export default {
             dispatchHistory: historyResponse.code === 200 ? historyResponse.data : []
           }
           
-          console.log('处理后的排班数据:', this.currentPersonnelScheduleDetail)
+          dispatchLog.debug('处理后的排班数据', this.currentPersonnelScheduleDetail)
           this.scheduleDetailDialogVisible = true
         } else {
           this.$modal.msgError('获取排班详情失败：' + (scheduleResponse.msg || '未知错误'))
         }
       }).catch(error => {
-        console.error('获取详情失败:', error)
+        dispatchLog.error('获取详情失败', error)
         this.$modal.msgError('获取详情失败，请重试')
       }).finally(() => {
         loading.close()
@@ -1127,9 +1175,7 @@ export default {
       // console.log('[派工编辑] 数据完整性检查...')
       
       if (!dispatchData || !dispatchData.dispatchId) {
-        console.error('[派工编辑] 数据验证失败: 派工单信息不完整')
-        console.error('[派工编辑] dispatchData:', dispatchData)
-        console.error('[派工编辑] dispatchId:', dispatchData ? dispatchData.dispatchId : 'undefined')
+        dispatchLog.error('数据验证失败: 派工单信息不完整', { dispatchData, dispatchId: dispatchData ? dispatchData.dispatchId : 'undefined' })
         this.$message.error('派工单信息不完整，无法编辑')
         return
       }
@@ -1139,20 +1185,17 @@ export default {
       
       // 打开编辑对话框
       if (this.$refs.editDispatchDialog) {
-        console.log('[派工编辑] 编辑对话框组件找到，调用open方法')
-        console.log('[派工编辑] 传递给编辑对话框的数据:', dispatchData)
+        dispatchLog.debug('编辑对话框组件找到，调用open方法', dispatchData)
         
         try {
           this.$refs.editDispatchDialog.open(dispatchData)
-          console.log('[派工编辑] 编辑对话框打开成功')
+          dispatchLog.debug('编辑对话框打开成功')
         } catch (error) {
-          console.error('[派工编辑] 打开编辑对话框异常:', error)
+          dispatchLog.error('打开编辑对话框异常', error)
           this.$message.error('打开编辑对话框失败: ' + error.message)
         }
       } else {
-        console.error('[派工编辑] 编辑对话框组件未找到')
-        console.error('[派工编辑] $refs.editDispatchDialog:', this.$refs.editDispatchDialog)
-        console.error('[派工编辑] 所有$refs:', Object.keys(this.$refs))
+        dispatchLog.error('编辑对话框组件未找到', { editDispatchDialog: this.$refs.editDispatchDialog, allRefs: Object.keys(this.$refs) })
         this.$message.error('编辑对话框未找到')
       }
     },
@@ -1161,7 +1204,7 @@ export default {
      * 处理编辑派工成功
      */
     handleEditDispatchSuccess() {
-      console.log('编辑派工成功，刷新相关数据')
+      dispatchLog.debug('编辑派工成功，刷新相关数据')
       
       // 刷新排班详情对话框中的数据
       if (this.$refs.scheduleDetailDialog) {

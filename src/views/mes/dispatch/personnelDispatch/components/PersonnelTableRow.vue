@@ -387,9 +387,39 @@ export default {
     },
     
     /**
-     * 获取派工工时
+     * 获取派工工时 - 修复显示不正确的问题
      */
     getDispatchedHours(personnel) {
+      console.log(`[PersonnelTableRow] getDispatchedHours called for ${personnel.personnelName}:`, personnel.dispatchedHours)
+      
+      // 🔧 修复：优先从响应式统计中获取正确的派工工时
+      if (this.$parent && this.$parent.reactiveStatistics && this.$parent.reactiveStatistics.getRealDispatchedHours) {
+        try {
+          const realHours = this.$parent.reactiveStatistics.getRealDispatchedHours(
+            personnel, 
+            this.$parent.personnelEquipmentMap || {},
+            this.$parent.personnelStandardTimeMap || {},
+            this.$parent.personnelDispatchMap || {}
+          )
+          console.log(`[PersonnelTableRow] 响应式统计返回:`, realHours)
+          if (realHours > 0) {
+            const formattedHours = `${realHours.toFixed(1)}h`
+            console.log(`[PersonnelTableRow] 格式化后返回:`, formattedHours)
+            return formattedHours
+          }
+        } catch (error) {
+          console.warn('[PersonnelTableRow] 获取真实派工工时失败:', error)
+        }
+      }
+      
+      // 🔧 修复：如果有API返回的dispatchedHours字符串格式(HH:mm:ss)，直接显示
+      if (personnel.dispatchedHours && typeof personnel.dispatchedHours === 'string' && personnel.dispatchedHours.includes(':')) {
+        console.log(`[PersonnelTableRow] 直接返回API数据:`, personnel.dispatchedHours)
+        return personnel.dispatchedHours
+      }
+      
+      // 降级到原始逻辑
+      console.log(`[PersonnelTableRow] 使用原始逻辑:`, personnel.dispatchedHours)
       return personnel.dispatchedHours || '0.0h'
     },
     
@@ -401,11 +431,40 @@ export default {
     },
     
     /**
-     * 获取利用率
+     * 获取利用率 - 修复基于正确派工工时的计算
      */
     getUtilizationRate(personnel) {
       const available = parseFloat(personnel.availableWorkHours) || 0
-      const dispatched = parseFloat(personnel.dispatchedHours) || 0
+      
+      // 🔧 修复：使用正确的派工工时来计算利用率
+      let dispatched = 0
+      
+      // 优先从响应式统计获取真实派工工时
+      if (this.$parent && this.$parent.reactiveStatistics && this.$parent.reactiveStatistics.getRealDispatchedHours) {
+        try {
+          dispatched = this.$parent.reactiveStatistics.getRealDispatchedHours(
+            personnel, 
+            this.$parent.personnelEquipmentMap || {},
+            this.$parent.personnelStandardTimeMap || {},
+            this.$parent.personnelDispatchMap || {}
+          )
+        } catch (error) {
+          console.warn('[PersonnelTableRow] 获取真实派工工时失败，使用备选方案:', error)
+        }
+      }
+      
+      // 如果没有获取到，尝试解析HH:mm:ss格式
+      if (dispatched === 0 && personnel.dispatchedHours && typeof personnel.dispatchedHours === 'string' && personnel.dispatchedHours.includes(':')) {
+        const parts = personnel.dispatchedHours.split(':')
+        if (parts.length >= 2) {
+          dispatched = parseInt(parts[0]) + parseInt(parts[1]) / 60
+        }
+      }
+      
+      // 最后降级到原始方法
+      if (dispatched === 0) {
+        dispatched = parseFloat(personnel.dispatchedHours) || 0
+      }
       
       if (available === 0) return '0%'
       return ((dispatched / available) * 100).toFixed(1) + '%'

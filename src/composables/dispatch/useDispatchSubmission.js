@@ -12,8 +12,8 @@ import { createPersonnelDispatch, batchCreateDispatch, batchCreatePersonnelDispa
  * 派工提交管理Hook - Vue 2兼容版本
  */
 
-// 调试开关 - 设为 false 关闭所有调试日志
-const DEBUG_ENABLED = false
+// 调试开关 - 设为 true 启用所有调试日志
+const DEBUG_ENABLED = true
 const debugLog = DEBUG_ENABLED ? console.log : () => {}
 const debugWarn = DEBUG_ENABLED ? console.warn : () => {}
 const debugError = DEBUG_ENABLED ? console.error : () => {}
@@ -39,25 +39,25 @@ export function useDispatchSubmission() {
       debugLog('[useDispatchSubmission] 开始提交派工:', dispatchData)
       
       // 输出所有人员的派工信息
-//       console.log('=== 派工人员详细信息 ===')
-//       console.log(`派工人员总数: ${dispatchData.personnelList.length}`)
+      console.log('=== 派工人员详细信息 ===')
+      console.log(`派工人员总数: ${dispatchData.personnelList.length}`)
       dispatchData.personnelList.forEach((person, index) => {
-//         console.log(`\n人员${index + 1}:`)
-//         console.log(`  姓名: ${person.personnelName || person.userName}`)
-//         console.log(`  ID: ${person.personnelId || person.userId}`)
-//         console.log(`  开始时间: ${person.planStartTime}`)
-//         console.log(`  结束时间: ${person.planEndTime}`)
-//         console.log(`  派工数量 (dispatchQuantity): ${person.dispatchQuantity}`)
-//         console.log(`  分配数量 (allocatedQuantity): ${person.allocatedQuantity}`)
+        console.log(`\n人员${index + 1}:`)
+        console.log(`  姓名: ${person.personnelName || person.userName}`)
+        console.log(`  ID: ${person.personnelId || person.userId}`)
+        console.log(`  开始时间: ${person.planStartTime}`)
+        console.log(`  结束时间: ${person.planEndTime}`)
+        console.log(`  派工数量 (dispatchQuantity): ${person.dispatchQuantity}`)
+        console.log(`  分配数量 (allocatedQuantity): ${person.allocatedQuantity}`)
         // 最终使用数量日志已被注释
         
         // 输出设备信息
         if (person.machineryId || person.equipmentId) {
-//           console.log(`  设备ID: ${person.machineryId || person.equipmentId}`)
-//           console.log(`  设备名称: ${person.machineryName || person.equipmentName || '未设置'}`)
-//           console.log(`  设备编码: ${person.machineryCode || person.equipmentCode || '未设置'}`)
+          console.log(`  设备ID: ${person.machineryId || person.equipmentId}`)
+          console.log(`  设备名称: ${person.machineryName || person.equipmentName || '未设置'}`)
+          console.log(`  设备编码: ${person.machineryCode || person.equipmentCode || '未设置'}`)
         } else {
-//           console.log(`  设备: 未分配`)
+          console.log(`  设备: 未分配`)
         }
         
         // 计算该人员的工时
@@ -225,21 +225,21 @@ export function useDispatchSubmission() {
           delete submissionData.workstationId
         }
         
-        // console.log('=== 单人派工 - 最终提交数据（JSON格式） ===')
-        // console.log(JSON.stringify(submissionData, null, 2))
-        // console.log('==========================================')
+        console.log('=== 单人派工 - 最终提交数据（JSON格式） ===')
+        console.log(JSON.stringify(submissionData, null, 2))
+        console.log('==========================================')
         
         response = await createPersonnelDispatch(submissionData)
         
         // 输出单人派工的返回数据
-//         console.log('=== 单人派工API返回数据（原始JSON） ===')
-//         console.log(JSON.stringify(response, null, 2))
-//         console.log('===========================================')
+        console.log('=== 单人派工API返回数据（原始JSON） ===')
+        console.log(JSON.stringify(response, null, 2))
+        console.log('===========================================')
         
       } else {
         // 多人派工 - 使用批量接口一次性提交
-//         console.log('=== 多人派工 - 批量提交 ===')
-//         console.log(`总人数: ${dispatchData.personnelList.length}`)
+        console.log('=== 多人派工 - 批量提交 ===')
+        console.log(`总人数: ${dispatchData.personnelList.length}`)
         
         // 构建批量提交数据
         const batchSubmissionData = {
@@ -304,22 +304,22 @@ export function useDispatchSubmission() {
           batchSubmissionData.dispatchList.push(personData)
         }
         
-        // console.log('=== 批量提交数据（JSON格式） ===')
-        // console.log(JSON.stringify(batchSubmissionData, null, 2))
-        // console.log('==================================')
+        console.log('=== 批量提交数据（JSON格式） ===')
+        console.log(JSON.stringify(batchSubmissionData, null, 2))
+        console.log('==================================')
         
         // 调用批量接口
         response = await batchCreatePersonnelDispatch(batchSubmissionData)
         
         // 输出批量派工的返回数据
-//         console.log('=== 批量派工API返回数据（原始JSON） ===')
-//         console.log(JSON.stringify(response, null, 2))
-//         console.log('==========================================')
+        console.log('=== 批量派工API返回数据（原始JSON） ===')
+        console.log(JSON.stringify(response, null, 2))
+        console.log('==========================================')
         
         if (response.code === 200) {
-//           console.log('✅ 批量派工成功')
+          console.log('✅ 批量派工成功')
         } else {
-//           console.log(`⚠️ 批量派工返回: ${response.msg}`)
+          console.log(`⚠️ 批量派工返回: ${response.msg}`)
           
           // 如果有详细错误信息，也输出
           if (response.data && response.data.results) {
@@ -353,8 +353,8 @@ export function useDispatchSubmission() {
 
       return result
     } catch (error) {
-      console.error('=== 派工提交异常 ===')
-      console.error('错误信息:', error.message)
+      // 🔧 修复重复日志：统一使用debugError，避免重复输出
+      debugError('[useDispatchSubmission] 派工提交异常:', error.message)
       
       // 检查错误对象中是否包含响应数据
       let responseData = null
@@ -364,8 +364,6 @@ export function useDispatchSubmission() {
 //         console.log('===================================')
         responseData = error.responseData
       }
-      
-      debugError('[useDispatchSubmission] 派工提交异常:', error)
       
       const errorResult = {
         success: false,

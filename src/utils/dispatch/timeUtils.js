@@ -147,7 +147,7 @@ export function calculateStandardHours(startTime, endTime) {
 export function getCurrentShift() {
   const shiftInfo = timeUtils.getCurrentShift()
   const today = new Date()
-  const todayStr = today.toISOString().split('T')[0]
+  const todayStr = today.toLocaleDateString('en-CA') // 🔧 修复时区问题：使用本地日期
   
   return {
     shiftName: shiftInfo.name,
@@ -230,7 +230,7 @@ export function calculateEndTime(startTimeStr, workHours = 8) {
   if (!startTimeStr) return '';
   
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = new Date().toLocaleDateString('en-CA'); // 🔧 修复时区问题：使用本地日期
     const startTime = new Date(`${today} ${startTimeStr}`);
     
     if (isNaN(startTime.getTime())) {
@@ -302,7 +302,7 @@ export function isValidTimeFormat(timeString) {
   }
   
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = new Date().toLocaleDateString('en-CA'); // 🔧 修复时区问题：使用本地日期
     const testTime = new Date(`${today} ${timeString}`);
     return !isNaN(testTime.getTime());
   } catch (error) {

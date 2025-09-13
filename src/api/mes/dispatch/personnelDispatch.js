@@ -232,17 +232,8 @@ export function exportPersonnelDispatch(query) {
   })
 }
 
-// 获取人员当日已排产工时
-export function getPersonnelDispatchedHoursToday(personnelIds, date) {
-  return request({
-    url: '/mes/dispatch/personnel/dispatched-hours-today',
-    method: 'get',
-    params: { 
-      personnelIds: personnelIds.join(','),
-      date: date || new Date().toISOString().split('T')[0] // 默认今日
-    }
-  })
-}
+// 注释：已删除重复的 getPersonnelDispatchedHoursToday 函数
+// 统一使用 /api/mes/dispatch/personnel.js 中的 getPersonnelDispatchedHours 接口
 
 // 根据工作中心ID获取人员列表（包含排班信息）
 export function getPersonnelByWorkstationId(workstationId) {

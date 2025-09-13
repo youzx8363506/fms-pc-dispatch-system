@@ -973,7 +973,7 @@ export default {
           personnelId: this.form.assignedPersonnelId,
           taskId: this.taskInfo.taskId,
           machineryId: this.taskInfo.machineryId || '',
-          targetDate: this.form.planStartTime ? this.form.planStartTime.split(' ')[0] : new Date().toISOString().split('T')[0],
+          targetDate: this.form.planStartTime ? this.form.planStartTime.split(' ')[0] : new Date().toLocaleDateString('en-CA'), // 🔧 修复时区问题：使用本地日期
           duration: this.calculatePlanDuration() * 60 // 转换为分钟
         });
         

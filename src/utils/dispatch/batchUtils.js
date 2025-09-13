@@ -447,7 +447,7 @@ export function buildBatchSettings(quickSettings, targetPersonnelList) {
   
   // 处理时间设置
   if (quickStartTime && quickEndTime) {
-    const today = new Date().toISOString().split('T')[0]
+    const today = new Date().toLocaleDateString('en-CA') // 🔧 修复时区问题：使用本地日期
     settings.planStartTime = `${today} ${quickStartTime}`
     settings.planEndTime = `${today} ${quickEndTime}`
     console.log('[快捷设置] 时间设置:', {

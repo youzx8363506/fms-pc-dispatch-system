@@ -51,6 +51,60 @@
           </el-alert>
         </div>
 
+        <!-- 🔧 派工错误提示显示 - 增强版：支持详细错误信息和动态标题 -->
+        <div v-if="showDispatchError && dispatchError" class="dispatch-error-state">
+          <el-alert
+            :title="dispatchErrorTitle || '派工提交失败'"
+            type="error"
+            show-icon
+            :closable="true"
+            @close="clearDispatchError"
+            style="margin-bottom: 15px;"
+          >
+            <div slot="description" class="error-detail-container">
+              <pre class="error-detail-text">{{ dispatchError }}</pre>
+            </div>
+            <template slot="default">
+              <div style="margin-top: 8px;">
+                <el-button
+                  size="mini"
+                  type="primary"
+                  @click="clearDispatchError"
+                >
+                  知道了
+                </el-button>
+              </div>
+            </template>
+          </el-alert>
+        </div>
+
+        <!-- 🔧 冲突详情提示显示 - 参考派工错误提示模式 -->
+        <div v-if="showConflictAlert && conflictAlert" class="conflict-alert-state">
+          <el-alert
+            :title="conflictAlertTitle || '时间冲突提醒'"
+            type="warning"
+            show-icon
+            :closable="true"
+            @close="clearConflictAlert"
+            style="margin-bottom: 15px;"
+          >
+            <div slot="description" class="conflict-detail-container">
+              <pre class="conflict-detail-text">{{ conflictAlert }}</pre>
+            </div>
+            <template slot="default">
+              <div style="margin-top: 8px;">
+                <el-button
+                  size="mini"
+                  type="warning"
+                  @click="clearConflictAlert"
+                >
+                  我知道了
+                </el-button>
+              </div>
+            </template>
+          </el-alert>
+        </div>
+
         <!-- 空数据状态 -->
         <div v-if="showEmptyState" class="empty-state">
           <el-empty
@@ -277,6 +331,16 @@ export default {
 
       // 🔧 新增：区分原始列表和过滤后列表
       internalFilteredPersonnelList: [],
+
+      // 🔧 派工错误提示相关
+      dispatchError: null,              // 派工错误信息
+      dispatchErrorTitle: null,         // 派工错误标题
+      showDispatchError: false,         // 是否显示派工错误
+
+      // 🔧 冲突详情提示相关
+      conflictAlert: null,              // 冲突详情信息
+      conflictAlertTitle: null,         // 冲突详情标题
+      showConflictAlert: false,         // 是否显示冲突详情
 
       // 智能工具栏（保留有用功能）
       quickStartTime: '',              // 快速开始时间
@@ -633,15 +697,24 @@ export default {
 
   watch: {
     visible: {
-      handler(newVal) {
+      async handler(newVal) {
+        console.log('=== ✅ visible 监听器被调用 ===', newVal, 'taskInfo:', !!this.taskInfo)
         if (newVal && this.taskInfo) {
-          // 调试日志已移除
+          console.log('初始化 Hooks...')
           this.initializeHooks()
-          this.loadAllData()
+          
+          // 等待一个微任务确保初始化完成
+          await this.$nextTick()
+          
+          console.log('开始加载数据，dataManagement:', !!this.dataManagement)
+          await this.loadAllData()
+          
           this.loadTaskEquipmentList()
 
           // 🔧 重置内部过滤列表，等待PersonnelTable组件触发过滤
           this.internalFilteredPersonnelList = []
+        } else {
+          console.log('visible 变化但条件不满足:', { newVal, taskInfo: !!this.taskInfo })
         }
       },
       immediate: true
@@ -649,8 +722,9 @@ export default {
 
     taskInfo: {
       handler(newTaskInfo) {
+        console.log('=== ✅ taskInfo 监听器被调用 ===', !!newTaskInfo, 'visible:', this.visible)
         if (newTaskInfo && this.visible) {
-          // 调试日志已移除
+          console.log('taskInfo 变化触发 loadAllData')
           this.loadAllData()
         }
       },
@@ -723,6 +797,165 @@ export default {
   },
 
   methods: {
+    /**
+     * 清除派工错误提示
+     */
+    clearDispatchError() {
+      this.showDispatchError = false
+      this.dispatchError = null
+      this.dispatchErrorTitle = null
+    },
+
+    /**
+     * 清除冲突详情提示
+     */
+    clearConflictAlert() {
+      this.showConflictAlert = false
+      this.conflictAlert = null
+      this.conflictAlertTitle = null
+    },
+
+    /**
+     * 显示冲突详情提示 - 参考派工错误提示模式
+     */
+    displayConflictAlert(personnel, conflictData) {
+      const personnelName = personnel.personnelName || personnel.nickName || '人员'
+      
+      // 构建冲突详情标题
+      let conflictTitle = `${personnelName} 存在时间冲突`
+      if (conflictData.conflictCount > 1) {
+        conflictTitle = `${personnelName} 存在${conflictData.conflictCount}个时间冲突`
+      }
+      
+      // 构建详细的冲突信息
+      let conflictDetail = `检测时间：${new Date().toLocaleString()}\n\n`
+      
+      if (conflictData.checkSummary) {
+        const summary = conflictData.checkSummary
+        conflictDetail += `派工时间段：${summary.timeRange}\n`
+        conflictDetail += `派工时长：${summary.duration}\n`
+        conflictDetail += `设备：${summary.machineryName || '无'}\n\n`
+      }
+      
+      if (conflictData.conflicts && conflictData.conflicts.length > 0) {
+        conflictDetail += `冲突详情：\n`
+        conflictData.conflicts.forEach((conflict, index) => {
+          conflictDetail += `${index + 1}. 与任务"${conflict.taskName}"冲突\n`
+          conflictDetail += `   已有派工时间：${conflict.planStartTime} ~ ${conflict.planEndTime}\n`
+          if (conflict.overlapDetails) {
+            conflictDetail += `   冲突时间段：${conflict.overlapDetails.overlapStart} ~ ${conflict.overlapDetails.overlapEnd}\n`
+            conflictDetail += `   重叠时长：${conflict.overlapDetails.overlapDuration}\n`
+            conflictDetail += `   冲突类型：${conflict.overlapDetails.description}\n`
+          }
+          conflictDetail += `\n`
+        })
+      }
+      
+      if (conflictData.suggestions && conflictData.suggestions.length > 0) {
+        conflictDetail += `解决建议：\n`
+        conflictData.suggestions.forEach((suggestion, index) => {
+          conflictDetail += `${index + 1}. ${suggestion}\n`
+        })
+      }
+      
+      // 设置冲突提示信息
+      this.conflictAlertTitle = conflictTitle
+      this.conflictAlert = conflictDetail.trim()
+      this.showConflictAlert = true
+      
+      // 自动滚动到冲突提示区域
+      this.$nextTick(() => {
+        const conflictElement = document.querySelector('.conflict-alert-state')
+        if (conflictElement) {
+          conflictElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        }
+      })
+    },
+
+    /**
+     * 显示派工错误提示 - 🔧 增强版：支持详细错误信息显示
+     */
+    showDispatchErrorMessage(errorMessage, errorResult = null) {
+      // 🔧 提取具体的错误标题和详细信息
+      let errorTitle = '派工提交失败'
+      let detailedError = errorMessage || '未知错误'
+      
+      if (errorResult) {
+        // 🔧 优先使用后端返回的具体错误消息作为标题
+        if (errorResult.error && errorResult.error.responseData && errorResult.error.responseData.msg) {
+          errorTitle = errorResult.error.responseData.msg
+        } else if (errorResult.message && errorResult.message !== '派工提交失败' && errorResult.message !== '派工创建失败') {
+          errorTitle = errorResult.message
+        } else if (errorMessage && errorMessage !== '派工提交失败' && errorMessage !== '派工创建失败') {
+          errorTitle = errorMessage
+        }
+        
+        // 构建详细信息
+        const details = []
+        
+        // 添加错误代码
+        if (errorResult.code) {
+          details.push(`错误代码: ${errorResult.code}`)
+        }
+        
+        // 添加时间戳
+        if (errorResult.timestamp) {
+          const time = new Date(errorResult.timestamp).toLocaleString()
+          details.push(`发生时间: ${time}`)
+        }
+        
+        // 提取更详细的错误信息
+        if (errorResult.data) {
+          if (errorResult.data.message) {
+            details.push(`详细信息: ${errorResult.data.message}`)
+          }
+          if (errorResult.data.details) {
+            details.push(`错误详情: ${errorResult.data.details}`)
+          }
+          if (errorResult.data.cause) {
+            details.push(`错误原因: ${errorResult.data.cause}`)
+          }
+        }
+        
+        // 如果有error对象中的详细信息
+        if (errorResult.error && errorResult.error.responseData) {
+          const responseData = errorResult.error.responseData
+          if (responseData.data && typeof responseData.data === 'string') {
+            details.push(`系统提示: ${responseData.data}`)
+          }
+        }
+        
+        // 🔧 如果有详细信息，组合显示；否则只显示主要错误信息
+        if (details.length > 0) {
+          detailedError = details.join('\n')
+        } else {
+          // 如果没有额外的详细信息，就显示主要错误信息
+          detailedError = errorTitle
+        }
+        
+        // 输出详细错误信息到控制台，便于开发调试
+        console.group('🚨 派工提交详细错误信息')
+        console.log('错误标题:', errorTitle)
+        console.log('基础错误消息:', errorMessage)
+        console.log('完整错误结果:', errorResult)
+        console.log('格式化错误信息:', detailedError)
+        console.groupEnd()
+      }
+      
+      // 🔧 存储错误标题和详细信息
+      this.dispatchErrorTitle = errorTitle
+      this.dispatchError = detailedError
+      this.showDispatchError = true
+      
+      // 自动滚动到错误提示区域
+      this.$nextTick(() => {
+        const errorElement = document.querySelector('.dispatch-error-state')
+        if (errorElement) {
+          errorElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        }
+      })
+    },
+
     /**
      * 处理Tab切换
      */
@@ -1079,6 +1312,9 @@ export default {
      * 加载所有数据
      */
     async loadAllData() {
+      console.log('=== ✅ loadAllData 方法被调用 ===')
+      console.log('loadAllData 调用堆栈:', new Error().stack)
+      
       if (this.dataManagement && this.taskInfo) {
         await this.dataManagement.loadAllData(this.taskInfo)
 
@@ -1099,38 +1335,153 @@ export default {
     },
 
     /**
-     * 🆕 查询数据库中的已排工时
+     * 查询数据库中的已排工时
      */
     async queryDispatchedHoursFromDatabase() {
+      console.log('=== queryDispatchedHoursFromDatabase 方法被调用 ===')
+      console.log('当前时间:', new Date().toISOString())
+      console.log('组件状态:', {
+        visible: this.visible,
+        taskInfo: this.taskInfo,
+        personnelTableRef: !!this.$refs.personnelTable
+      })
+      
       try {
         const personnelTable = this.$refs.personnelTable
         if (!personnelTable || !personnelTable.personnelList || personnelTable.personnelList.length === 0) {
-          debugLog('[已排工时查询] PersonnelTable引用不存在或人员列表为空，跳过查询')
+          console.log('[已排工时查询] PersonnelTable引用不存在或人员列表为空，跳过查询')
           return
         }
 
-        // 获取人员ID列表
         const personnelIds = personnelTable.personnelList.map(p => p.personnelId || p.userId).filter(Boolean)
 
         if (personnelIds.length === 0) {
-          debugLog('[已排工时查询] 无有效人员ID，跳过查询')
+          console.log('[已排工时查询] 无有效人员ID，跳过查询')
           return
         }
 
-        debugLog('[已排工时查询] 开始查询已排工时，人员数量:', personnelIds.length)
+        console.log('[已排工时查询] 开始查询已排工时，人员数量:', personnelIds.length)
 
-        // 从PersonnelTable的统计组件获取查询方法
+        console.log('PersonnelTable组件检查:', {
+          personnelTable: !!personnelTable,
+          reactiveStatistics: !!personnelTable.reactiveStatistics,
+          queryDispatchedHoursFromDB: !!personnelTable.reactiveStatistics?.queryDispatchedHoursFromDB
+        })
+        
         if (personnelTable.reactiveStatistics && personnelTable.reactiveStatistics.queryDispatchedHoursFromDB) {
           const queryOptions = {
-            date: new Date().toISOString().split('T')[0], // 今天
-            excludeTaskId: this.taskInfo?.taskId // 排除当前任务
+            date: new Date().toLocaleDateString('en-CA'),
+            excludeTaskId: this.taskInfo?.taskId
           }
+          
+          console.log('即将调用 queryDispatchedHoursFromDB，参数:', {
+            personnelIds,
+            queryOptions
+          })
 
           await personnelTable.reactiveStatistics.queryDispatchedHoursFromDB(personnelIds, queryOptions)
+          
+          console.log('queryDispatchedHoursFromDB 调用完成')
 
-          debugLog('[已排工时查询] 数据库查询完成，触发统计更新')
+          console.log('[已排工时查询] 数据库查询完成，开始更新人员对象数据')
 
-          // 触发统计更新以刷新显示
+          if (personnelTable.reactiveStatistics) {
+            // ✅ 修复：正确映射API数据，但保护dispatchQuantity等数量字段不被覆盖
+            const realApiData = personnelTable.reactiveStatistics.dbDispatchedHours || {}
+            
+            console.log('获取真实API数据映射，保护数量字段:', realApiData)
+            
+            if (this.personnelList && this.personnelList.length > 0) {
+              this.personnelList.forEach(personnel => {
+                const personnelId = personnel.personnelId || personnel.userId
+                if (personnelId && realApiData[personnelId]) {
+                  const apiData = realApiData[personnelId]
+                  
+                  // 🔥 关键：保存当前数量字段，防止被覆盖
+                  const currentDispatchQuantity = personnel.dispatchQuantity
+                  const currentAllocatedQuantity = personnel.allocatedQuantity
+                  
+                  // 正常映射排工时间相关字段
+                  this.$set(personnel, 'dispatchedHours', apiData.dispatchedHours)
+                  if (apiData.totalWorkHours) this.$set(personnel, 'totalWorkHours', apiData.totalWorkHours)
+                  if (apiData.todayHours) this.$set(personnel, 'todayHours', apiData.todayHours)
+                  if (apiData.nextDayHours) this.$set(personnel, 'nextDayHours', apiData.nextDayHours)
+                  if (apiData.hasCrossDayWork !== undefined) this.$set(personnel, 'hasCrossDayWork', apiData.hasCrossDayWork)
+                  if (apiData.dispatchDetails) this.$set(personnel, 'dispatchDetails', apiData.dispatchDetails)
+                  
+                  // 映射tooltip字段
+                  if (apiData.crossDayWorkHours) {
+                    this.$set(personnel, 'crossDayWorkHours', apiData.crossDayWorkHours)
+                  }
+                  if (apiData.fullDateTimeRange) {
+                    this.$set(personnel, 'fullDateTimeRange', apiData.fullDateTimeRange)
+                  }
+                  
+                  // 🔥 关键：恢复数量字段，确保不被API数据覆盖
+                  if (currentDispatchQuantity !== undefined) {
+                    this.$set(personnel, 'dispatchQuantity', currentDispatchQuantity)
+                  }
+                  if (currentAllocatedQuantity !== undefined) {
+                    this.$set(personnel, 'allocatedQuantity', currentAllocatedQuantity)
+                  }
+                  
+                  console.log(`更新人员${personnel.personnelName}的数据:`, {
+                    排工时间: apiData.dispatchedHours,
+                    保护的数量: personnel.dispatchQuantity,
+                    tooltip字段: apiData.fullDateTimeRange
+                  })
+                }
+              })
+            }
+
+            if (this.filteredPersonnelList && this.filteredPersonnelList.length > 0) {
+              this.filteredPersonnelList.forEach(personnel => {
+                const personnelId = personnel.personnelId || personnel.userId
+                if (personnelId && realApiData[personnelId]) {
+                  const apiData = realApiData[personnelId]
+                  
+                  // 🔥 关键：保存当前数量字段，防止被覆盖
+                  const currentDispatchQuantity = personnel.dispatchQuantity
+                  const currentAllocatedQuantity = personnel.allocatedQuantity
+                  
+                  console.log(`[filteredPersonnelList数据映射保护] 人员${personnel.personnelName}当前数量:`, {
+                    dispatchQuantity: currentDispatchQuantity,
+                    allocatedQuantity: currentAllocatedQuantity,
+                    apiData: apiData
+                  })
+                  
+                  // 正常映射排工时间相关字段
+                  this.$set(personnel, 'dispatchedHours', apiData.dispatchedHours)
+                  if (apiData.totalWorkHours) this.$set(personnel, 'totalWorkHours', apiData.totalWorkHours)
+                  if (apiData.todayHours) this.$set(personnel, 'todayHours', apiData.todayHours)
+                  if (apiData.nextDayHours) this.$set(personnel, 'nextDayHours', apiData.nextDayHours)
+                  if (apiData.hasCrossDayWork !== undefined) this.$set(personnel, 'hasCrossDayWork', apiData.hasCrossDayWork)
+                  if (apiData.dispatchDetails) this.$set(personnel, 'dispatchDetails', apiData.dispatchDetails)
+                  
+                  // 映射tooltip字段
+                  if (apiData.crossDayWorkHours) {
+                    this.$set(personnel, 'crossDayWorkHours', apiData.crossDayWorkHours)
+                  }
+                  if (apiData.fullDateTimeRange) {
+                    this.$set(personnel, 'fullDateTimeRange', apiData.fullDateTimeRange)
+                  }
+                  
+                  // 🔥 关键：恢复数量字段，确保不被API数据覆盖
+                  if (currentDispatchQuantity !== undefined) {
+                    this.$set(personnel, 'dispatchQuantity', currentDispatchQuantity)
+                  }
+                  if (currentAllocatedQuantity !== undefined) {
+                    this.$set(personnel, 'allocatedQuantity', currentAllocatedQuantity)
+                  }
+                }
+              })
+            }
+            
+            console.log('已完成人员对象数据更新')
+          } else {
+            console.warn('未找到有效的API数据源')
+          }
+
           if (personnelTable.triggerStatisticsUpdate) {
             personnelTable.triggerStatisticsUpdate('dispatched hours from database loaded')
           }
@@ -1530,9 +1881,23 @@ export default {
       if (!result || !result.hasConflict) return ''
 
       const count = result.conflictCount || 0
-      if (count === 1) {
-        return '与1个任务时间冲突'
+      
+      // 如果有详细的冲突信息，显示具体的冲突时间段
+      if (count === 1 && result.conflicts && result.conflicts[0]) {
+        const conflict = result.conflicts[0]
+        const overlapDetails = conflict.overlapDetails
+        
+        if (overlapDetails) {
+          const overlapStart = overlapDetails.overlapStart
+          const overlapEnd = overlapDetails.overlapEnd
+          const overlapDuration = overlapDetails.overlapDuration
+          
+          return `与${conflict.taskName || '任务'}冲突\n重叠时段：${overlapStart} ~ ${overlapEnd}\n重叠时长：${overlapDuration}`
+        }
+        
+        return `与${conflict.taskName || '任务'}时间冲突`
       }
+      
       return `与${count}个任务时间冲突`
     },
 
@@ -1609,33 +1974,76 @@ export default {
           return result
         }
 
-        const result = await checkDispatchConflict({
+        // 获取设备ID - 从多个可能的来源
+        const machineryId = this.taskInfo.machineryId || this.taskInfo.currentMachineryId || personnel.machineryId || personnel.equipmentId || '';
+        
+        console.log('🔧 冲突检测API请求参数构建:')
+        console.log('  - personnelId:', personnel.personnelId || personnel.userId)
+        console.log('  - taskId:', this.taskInfo.taskId)
+        console.log('  - 原始this.taskInfo.machineryId:', this.taskInfo.machineryId)
+        console.log('  - 原始this.taskInfo.currentMachineryId:', this.taskInfo.currentMachineryId)
+        console.log('  - 原始personnel.machineryId:', personnel.machineryId)
+        console.log('  - 原始personnel.equipmentId:', personnel.equipmentId)
+        console.log('  - 最终使用的machineryId:', machineryId)
+        console.log('  - planStartTime:', formatDateTime(startTime, false))
+        console.log('  - planEndTime:', formatDateTime(endTime, true))
+
+        const conflictParams = {
           personnelId: personnel.personnelId || personnel.userId,
           taskId: this.taskInfo.taskId,
-          machineryId: this.taskInfo.machineryId || '',
+          machineryId: machineryId,
           planStartTime: formatDateTime(startTime, false),
           planEndTime: formatDateTime(endTime, true),
           excludeDispatchId: null
-        })
+        }
+        
+        console.log('🚀 即将发送冲突检测API请求，完整参数:')
+        console.log(JSON.stringify(conflictParams, null, 2))
 
+        const result = await checkDispatchConflict(conflictParams)
+
+        console.log('📋 冲突检测API响应结果:')
+        console.log(JSON.stringify(result, null, 2))
+
+        // 提取响应数据的核心内容
+        const conflictData = result.data || result
+        
         // 更新人员的冲突状态（不再弹窗，直接赋值避免触发响应式）
         if (personnel) {
           // 直接设置属性，不触发响应式更新
-          personnel.hasConflict = result.hasConflict || false
-          personnel.conflictCount = result.conflictCount || 0
-          personnel.conflictTip = this.formatConflictTip(result)
+          personnel.hasConflict = conflictData.hasConflict || false
+          personnel.conflictCount = conflictData.conflictCount || 0
+          personnel.conflictTip = this.formatConflictTip(conflictData)
           personnel.checkingConflict = false
 
-          if (result.hasConflict) {
-            console.log(`⚠️ 检测到 ${personnel.personnelName || personnel.nickName} 有 ${result.conflictCount} 个时间冲突`)
-
-            // 只在严重冲突时才弹出提示（超过2个冲突）
-            if (result.conflictCount > 2) {
-              this.$message.warning({
-                message: `${personnel.personnelName || personnel.nickName} 有${result.conflictCount}个时间冲突`,
-                duration: 2000,
-                showClose: false
+          if (conflictData.hasConflict) {
+            console.log(`⚠️ 检测到 ${personnel.personnelName || personnel.nickName} 有 ${conflictData.conflictCount} 个时间冲突`)
+            
+            // 详细输出冲突时间段信息
+            if (conflictData.conflicts && conflictData.conflicts.length > 0) {
+              console.log('🕐 详细冲突时间段分析:')
+              conflictData.conflicts.forEach((conflict, index) => {
+                console.log(`  冲突${index + 1}: ${conflict.taskName}`)
+                console.log(`    已有派工时间: ${conflict.planStartTime} ~ ${conflict.planEndTime}`)
+                if (conflict.overlapDetails) {
+                  console.log(`    冲突时间段: ${conflict.overlapDetails.overlapStart} ~ ${conflict.overlapDetails.overlapEnd}`)
+                  console.log(`    冲突类型: ${conflict.overlapDetails.description}`)
+                  console.log(`    重叠时长: ${conflict.overlapDetails.overlapDuration}`)
+                }
               })
+            }
+
+            // 显示冲突解决建议
+            if (conflictData.suggestions && conflictData.suggestions.length > 0) {
+              console.log('💡 冲突解决建议:')
+              conflictData.suggestions.forEach((suggestion, index) => {
+                console.log(`  ${index + 1}. ${suggestion}`)
+              })
+            }
+
+            // 显示冲突详情提示 - 参考确认派工的错误提示模式
+            if (conflictData.conflictCount >= 1) {
+              this.displayConflictAlert(personnel, conflictData)
             }
           } else {
             console.log(`✅ ${personnel.personnelName || personnel.nickName} 无时间冲突`)
@@ -1661,6 +2069,12 @@ export default {
      * @param {Number} quantity 数量
      */
     handleQuantityChange(row, quantity) {
+      console.log('🔥 [数量变化DEBUG] ==========开始处理数量变化==========')
+      console.log('🔥 [数量变化DEBUG] 输入参数:', { row, quantity })
+      console.log('🔥 [数量变化DEBUG] 当前personnelList数量:', this.personnelList?.length)
+      console.log('🔥 [数量变化DEBUG] 当前filteredPersonnelList数量:', this.filteredPersonnelList?.length)
+      console.log('🔥 [数量变化DEBUG] 当前selectedPersonnelList数量:', this.selectedPersonnelList?.length)
+      
       debugLog('🔢 [数量变化] 触发数量变化事件:', { personnel: row?.personnelName, quantity })
       
       // 🔧 修复：正确处理从useEventHandlers传递过来的事件数据
@@ -1715,7 +2129,7 @@ export default {
       this.isQuantityInteracting = true
 
       // 更新selectedPersonnelList中对应人员的数量
-      const personnelId = row.personnelId || row.userId
+      const personnelId = personnel.personnelId || personnel.userId
       if (personnelId) {
         const selectedPerson = this.selectedPersonnelList.find(p =>
           (p.personnelId || p.userId) === personnelId
@@ -1724,42 +2138,78 @@ export default {
         if (selectedPerson) {
           // 使用优化版本的批量更新工具
           const updates = {
-            dispatchQuantity: quantity,
-            allocatedQuantity: quantity,
+            dispatchQuantity: finalQuantity,
+            allocatedQuantity: finalQuantity,
             // 使用格式化工具规范显示
             quantityDisplay: dispatchFormat.formatQuantityDisplay ?
-              dispatchFormat.formatQuantityDisplay(quantity) : quantity.toString()
+              dispatchFormat.formatQuantityDisplay(finalQuantity) : finalQuantity.toString()
           }
 
           // 批量更新属性
           Object.keys(updates).forEach(key => {
-            this.$set(selectedPerson, key, updates[key])
+            // 🔧 避免使用$set防止整个表格重新渲染，直接赋值即可
+            selectedPerson[key] = updates[key]
           })
 
-          console.log(`更新人员 ${formatPersonnelName(row)} 的派工数量:`, {
-            quantity,
+          console.log(`更新人员 ${formatPersonnelName(personnel)} 的派工数量:`, {
+            quantity: finalQuantity,
             formattedQuantity: updates.quantityDisplay,
             personnelId
           })
 
-          // 同时更新filteredPersonnelList中的数量，保持数据一致性
-          const filteredPerson = this.filteredPersonnelList.find(p =>
+          // 🔥 关键修复：更新真正的数据源头，确保计算属性能获取到正确数据
+          
+          // 1. 更新dataManagement中的allPersonnelList (真正的数据源头)
+          if (this.dataManagement && this.dataManagement.state && this.dataManagement.state.allPersonnelList) {
+            const allPersonnelPerson = this.dataManagement.state.allPersonnelList.find(p =>
+              (p.personnelId || p.userId) === personnelId
+            )
+            if (allPersonnelPerson) {
+              Object.keys(updates).forEach(key => {
+                // 🔧 避免使用$set防止整个表格重新渲染，直接赋值即可
+                allPersonnelPerson[key] = updates[key]
+              })
+              console.log(`✅ 同步更新dataManagement.allPersonnelList中人员${allPersonnelPerson.personnelName}的数量: ${finalQuantity}`)
+            }
+          }
+
+          // 2. 更新personnelList (如果存在)
+          const personnelPerson = this.personnelList?.find(p =>
             (p.personnelId || p.userId) === personnelId
           )
-          if (filteredPerson) {
+          if (personnelPerson) {
             Object.keys(updates).forEach(key => {
-              this.$set(filteredPerson, key, updates[key])
+              // 🔧 避免使用$set防止整个表格重新渲染，直接赋值即可
+              personnelPerson[key] = updates[key]
             })
+            console.log(`✅ 同步更新personnelList中人员${personnelPerson.personnelName}的数量: ${finalQuantity}`)
           }
+
+          // 3. 更新internalFilteredPersonnelList (如果存在且有数据)
+          const internalPerson = this.internalFilteredPersonnelList.find(p =>
+            (p.personnelId || p.userId) === personnelId
+          )
+          if (internalPerson) {
+            Object.keys(updates).forEach(key => {
+              // 🔧 避免使用$set防止整个表格重新渲染，直接赋值即可
+              internalPerson[key] = updates[key]
+            })
+            console.log(`✅ 同步更新internalFilteredPersonnelList中人员${internalPerson.personnelName}的数量: ${finalQuantity}`)
+          }
+
+          // 4. 由于originalPersonnelList和filteredPersonnelList是计算属性，
+          //    它们会自动响应allPersonnelList的变化，无需强制更新
+          console.log(`🔧 数据源更新完成，计算属性将自动重新计算`)
 
           // 使用优化版本的计算工具重新计算工时统计
           if (selectedPerson.planStartTime && selectedPerson.planEndTime) {
             const workHours = dispatchCalculation.calculateTotalWorkHours([{
               standardTime: selectedPerson.standardTime || this.taskStandardTimeInfo.total,
-              quantity: quantity
+              quantity: finalQuantity
             }])
 
-            this.$set(selectedPerson, 'calculatedWorkHours', workHours)
+            // 🔧 避免使用$set防止整个表格重新渲染，直接赋值即可
+            selectedPerson.calculatedWorkHours = workHours
             console.log(`重新计算工时: ${workHours}分钟`)
           }
         }
@@ -1779,7 +2229,7 @@ export default {
         isQuantityInteracting: this.isQuantityInteracting,
         protectionDuration: '200ms',
         quantityValidation: quantityValidation.valid,
-        validatedQuantity: quantity
+        validatedQuantity: finalQuantity
       })
     },
 
@@ -1969,7 +2419,8 @@ export default {
             // 计算属性会自动响应数据变化，不需要强制更新
             // this.$forceUpdate()
 
-            this.$message.success(`人员 ${personnel.personnelName} 设备切换成功，标准工时已更新`)
+            // 🔧 取消设备切换成功提示，避免过多的消息干扰
+            // this.$message.success(`人员 ${personnel.personnelName} 设备切换成功，标准工时已更新`)
           }
         } else {
           debugWarn('[WorkHourDispatchDialog] 工时计算Hook未初始化')
@@ -2007,6 +2458,13 @@ export default {
         this.$refs.personnelTable.clearTimeMap()
         console.log('已清空子组件的时间映射')
       }
+      
+      // 🔧 清空派工结果状态
+      const personnelTableView = this.$refs.personnelTable?.$refs?.personnelTableView
+      if (personnelTableView && personnelTableView.clearDispatchResults) {
+        personnelTableView.clearDispatchResults()
+        console.log('已清空派工结果状态')
+      }
 
       // 清空任务设备列表
       this.taskEquipmentList = []
@@ -2023,6 +2481,15 @@ export default {
       console.log('=== WorkHourDispatchDialog.handleConfirm 被调用 ===');
       console.log('当前人员列表:', this.selectedPersonnelList);
       console.log('任务信息:', this.taskInfo);
+
+      // 🔧 清除之前的派工错误提示
+      this.clearDispatchError()
+
+      // 🔧 防重复提交检查
+      if (this.submitting) {
+        console.log('⚠️ 正在提交中，忽略重复请求');
+        return
+      }
 
       if (!this.dispatchSubmission || !this.workHourCalculation) {
         console.log('组件未初始化，退出');
@@ -2172,6 +2639,18 @@ export default {
         const totalHours = this.workHourCalculation.calculateTotalWorkHours();
         console.log('计算出的总工时:', totalHours);
 
+        // 🔧 派工提交前：设置所有人员状态为"派工中..."
+        console.log('=== 设置派工中状态 ===');
+        const personnelTable = this.$refs.personnelTable
+        const personnelTableView = personnelTable?.$refs?.personnelTableView
+        
+        if (personnelTableView) {
+          this.selectedPersonnelList.forEach(person => {
+            const personnelId = person.personnelId || person.userId
+            personnelTableView.updateDispatchResult(personnelId, 'processing', '正在提交派工...')
+          })
+        }
+        
         // 提交派工
         const result = await this.dispatchSubmission.submitDispatch({
           taskInfo: this.taskInfo,
@@ -2180,6 +2659,15 @@ export default {
         })
 
         if (result.success) {
+          // 🔧 派工成功：更新所有人员状态为"派工成功"
+          console.log('=== 设置派工成功状态 ===');
+          if (personnelTableView) {
+            this.selectedPersonnelList.forEach(person => {
+              const personnelId = person.personnelId || person.userId
+              personnelTableView.updateDispatchResult(personnelId, 'success', '派工创建成功')
+            })
+          }
+          
           this.$message.success(result.message || '派工创建成功')
           this.$emit('dispatch-success', result.data)
           this.handleClose()
@@ -2191,21 +2679,28 @@ export default {
             console.log('=== 批量派工失败，开始更新错误标识 ===')
             console.log('失败结果:', result.data.results)
 
-            // 更新表格中的错误标识 - 正确的引用路径
-            const personnelTable = this.$refs.personnelTable
-            if (personnelTable) {
-              const personnelTableView = personnelTable.$refs.personnelTableView
-              console.log('PersonnelTable组件:', personnelTable)
-              console.log('PersonnelTableView组件:', personnelTableView)
+            // 🔧 更新表格中的派工结果状态 - 根据每个人员的具体结果设置状态
+            if (personnelTableView) {
+              console.log('根据批量结果更新每个人员的派工状态')
+              
+              result.data.results.forEach(resultItem => {
+                if (resultItem.personnelId) {
+                  const status = resultItem.success ? 'success' : 'failed'
+                  const message = resultItem.success 
+                    ? '派工创建成功' 
+                    : (resultItem.error || resultItem.message || '派工创建失败')
+                  
+                  personnelTableView.updateDispatchResult(resultItem.personnelId, status, message)
+                  
+                  console.log(`人员${resultItem.personnelId}状态更新: ${status} - ${message}`)
+                }
+              })
+            }
 
-              if (personnelTableView && personnelTableView.updateDispatchErrors) {
-                console.log('调用updateDispatchErrors方法更新错误标识')
-                personnelTableView.updateDispatchErrors(result.data.results)
-              } else {
-                console.warn('PersonnelTableView组件或updateDispatchErrors方法不存在')
-              }
-            } else {
-              console.warn('PersonnelTable组件未找到')
+            // 保留原有的错误标识更新逻辑（兼容性）
+            if (personnelTableView && personnelTableView.updateDispatchErrors) {
+              console.log('调用updateDispatchErrors方法更新错误标识')
+              personnelTableView.updateDispatchErrors(result.data.results)
             }
 
             // 显示详细的错误信息
@@ -2248,13 +2743,48 @@ export default {
               })
             }
           } else {
-            // 简单错误提示
-            this.$message.error(result.message || '派工创建失败')
+            // 🔧 单个派工失败：更新所有选中人员状态为"派工失败"
+            console.log('=== 设置派工失败状态 ===');
+            if (personnelTableView) {
+              this.selectedPersonnelList.forEach(person => {
+                const personnelId = person.personnelId || person.userId
+                const errorMessage = result.message || '派工创建失败'
+                personnelTableView.updateDispatchResult(personnelId, 'failed', errorMessage)
+              })
+            }
+            
+            // 🔧 使用内嵌式错误提示替代弹出框 - 传入完整错误结果以显示详细信息
+            this.showDispatchErrorMessage(result.message || '派工创建失败', result)
           }
         }
 
       } catch (error) {
         debugError('[WorkHourDispatchDialog] 派工提交异常:', error)
+        
+        // 🔧 异常情况：更新所有选中人员状态为"派工失败"
+        console.log('=== 设置派工异常状态 ===');
+        const personnelTable = this.$refs.personnelTable
+        const personnelTableView = personnelTable?.$refs?.personnelTableView
+        
+        if (personnelTableView) {
+          this.selectedPersonnelList.forEach(person => {
+            const personnelId = person.personnelId || person.userId
+            const errorMessage = error.message || '派工提交异常'
+            personnelTableView.updateDispatchResult(personnelId, 'failed', errorMessage)
+          })
+        }
+        
+        // 🔧 显示详细的异常错误信息
+        const errorResult = {
+          success: false,
+          message: error.message || '派工提交异常',
+          error: error,
+          code: error.code || 'EXCEPTION',
+          timestamp: new Date().toISOString(),
+          data: error.responseData || null
+        }
+        
+        this.showDispatchErrorMessage('派工提交过程中发生异常', errorResult)
       }
     },
 
@@ -2980,4 +3510,88 @@ export default {
 <style lang="scss">
 // 引入派工功能样式系统
 @import '@/assets/styles/modules/personnel-dispatch/components/dispatch-dialog.scss';
+
+// 🔧 增强版错误信息显示样式
+.dispatch-error-state {
+  .error-detail-container {
+    margin-top: 8px;
+    
+    .error-detail-text {
+      background-color: #fdf6ec;
+      border: 1px solid #f5c6cb;
+      border-radius: 4px;
+      padding: 12px;
+      margin: 0;
+      font-family: 'Monaco', 'Menlo', 'Courier New', monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #721c24;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 200px;
+      overflow-y: auto;
+      
+      // 美化滚动条
+      &::-webkit-scrollbar {
+        width: 6px;
+      }
+      
+      &::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 3px;
+      }
+      
+      &::-webkit-scrollbar-thumb {
+        background: #c1c1c1;
+        border-radius: 3px;
+        
+        &:hover {
+          background: #a1a1a1;
+        }
+      }
+    }
+  }
+}
+
+// 🔧 冲突详情提示显示样式 - 参考派工错误提示模式
+.conflict-alert-state {
+  .conflict-detail-container {
+    margin-top: 8px;
+    
+    .conflict-detail-text {
+      background-color: #fffbf0;
+      border: 1px solid #fdd663;
+      border-radius: 4px;
+      padding: 12px;
+      margin: 0;
+      font-family: 'Monaco', 'Menlo', 'Courier New', monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #8b572a;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 200px;
+      overflow-y: auto;
+      
+      // 美化滚动条
+      &::-webkit-scrollbar {
+        width: 6px;
+      }
+      
+      &::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 3px;
+      }
+      
+      &::-webkit-scrollbar-thumb {
+        background: #e1af5f;
+        border-radius: 3px;
+        
+        &:hover {
+          background: #d4a253;
+        }
+      }
+    }
+  }
+}
 </style>
