@@ -123,7 +123,7 @@
       <el-card header="人员任务一体化表格测试">
         
         <!-- 人员任务一体化表格组件测试 -->
-        <PersonnelTaskIntegratedTable 
+        <PersonnelTaskIntegratedTable
           @personnel-selected="handlePersonnelSelected"
           @task-clicked="handleTaskClicked"
           @task-double-clicked="handleTaskDoubleClicked"
@@ -132,6 +132,7 @@
           @issue-task="handleIssueTask"
           @recover-task="handleRecoverTask"
           @report-work="handleReportWork"
+          @status-message="handleStatusMessage"
         />
         
         <div class="test-controls" style="margin-top: 20px; text-align: center;">
@@ -623,6 +624,25 @@ export default {
       this.logDebug('报工事件: ' + JSON.stringify(task))
       this.lastOperation = `报工: ${task.taskName}`
       this.$message.success(`报工: ${task.taskName}`)
+    },
+
+    /**
+     * 处理状态消息事件（测试环境用）
+     */
+    handleStatusMessage(messageData) {
+      this.logDebug('收到状态消息: ' + JSON.stringify(messageData))
+      this.lastOperation = `状态消息: ${messageData.text}`
+
+      // 在测试环境中，将状态消息转换为普通的Element UI消息显示
+      const messageType = messageData.type === 'error' ? 'error' :
+                         messageData.type === 'success' ? 'success' :
+                         messageData.type === 'warning' ? 'warning' : 'info'
+
+      this.$message({
+        message: messageData.text,
+        type: messageType,
+        duration: messageData.autoRemove ? 5000 : 0
+      })
     }
   }
 }

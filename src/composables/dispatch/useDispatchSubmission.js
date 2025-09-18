@@ -404,11 +404,44 @@ export function useDispatchSubmission() {
     if (!personnelList || personnelList.length === 0) {
       errors.push('请至少选择一位人员')
     } else {
+      // 🔧 新增：检查派工时间验证（双重保障）
+      const now = new Date()
+      const timeValidationErrors = []
+
+      personnelList.forEach((person, index) => {
+        const personName = person.personnelName || person.userName || `人员${index + 1}`
+
+        // 检查是否设置了开始时间
+        if (!person.planStartTime) {
+          timeValidationErrors.push(`❌ ${personName}：未设置派工开始时间`)
+          return
+        }
+
+        // 检查时间是否早于当前时间
+        const dispatchStartTime = new Date(person.planStartTime)
+        if (now > dispatchStartTime) {
+          const formatTime = (date) => date.toLocaleString('zh-CN', {
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', second: '2-digit'
+          })
+
+          timeValidationErrors.push(`❌ ${personName}：派工时间 ${formatTime(dispatchStartTime)} < 当前时间 ${formatTime(now)}`)
+        }
+      })
+
+      if (timeValidationErrors.length > 0) {
+        const timeErrorTitle = timeValidationErrors.length === 1 ?
+          '⏰ 派工时间不符合规定' :
+          `⏰ ${timeValidationErrors.length}个人员的派工时间不符合规定`
+
+        errors.push(`${timeErrorTitle}：\n\n${timeValidationErrors.join('\n')}\n\n💡 解决方法：请将派工时间调整为当前时间或更晚的时间`)
+      }
+
       // 检查每个人员的数量分配（改为检查allocatedQuantity或者默认为有效）
-      const invalidPersonnel = personnelList.filter(p => 
+      const invalidPersonnel = personnelList.filter(p =>
         p.allocatedQuantity !== undefined && p.allocatedQuantity <= 0
       )
-      
+
       if (invalidPersonnel.length > 0) {
         errors.push(`${invalidPersonnel.length}位人员的数量分配无效`)
       }

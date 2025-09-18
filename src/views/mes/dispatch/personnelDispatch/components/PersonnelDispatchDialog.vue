@@ -379,21 +379,54 @@ export default {
     open(task) {
       console.log('=== PersonnelDispatchDialog 打开 ===');
       console.log('任务信息:', task);
+      console.log('任务原始时间数据:', {
+        planStartTime: task.planStartTime,
+        planEndTime: task.planEndTime,
+        planStartTimeType: typeof task.planStartTime,
+        planEndTimeType: typeof task.planEndTime
+      });
+
       this.visible = true;
       this.taskInfo = { ...task };
+
+      // 🔧 处理时间字段，确保正确格式
+      let startTime = task.planStartTime;
+      let endTime = task.planEndTime;
+
+      // 如果时间为空，使用当前时间作为默认值
+      if (!startTime || startTime === '' || startTime === null) {
+        const now = new Date();
+        startTime = this.formatDateTime(now);
+        console.log('🔧 开始时间为空，使用当前时间作为默认值:', startTime);
+      }
+
+      if (!endTime || endTime === '' || endTime === null) {
+        const now = new Date();
+        const defaultEnd = new Date(now.getTime() + 8 * 60 * 60 * 1000); // 默认8小时后
+        endTime = this.formatDateTime(defaultEnd);
+        console.log('🔧 结束时间为空，使用8小时后作为默认值:', endTime);
+      }
+
       this.form = {
         taskId: task.taskId,
         workorderId: task.workorderId,
         assignedPersonnelId: null,
-        planStartTime: task.planStartTime,
-        planEndTime: task.planEndTime,
+        planStartTime: startTime,
+        planEndTime: endTime,
         priorityLevel: task.priorityLevel || 'NORMAL',
         specialRequirements: '',
         autoGenerateTicket: true,
         autoAssignFlag: false
       };
-      console.log('初始化表单数据:', this.form);
-      
+
+      console.log('🔧 修复后的表单数据:', this.form);
+      console.log('🔧 最终时间字段:', {
+        planStartTime: this.form.planStartTime,
+        planEndTime: this.form.planEndTime,
+        startTimeType: typeof this.form.planStartTime,
+        endTimeType: typeof this.form.planEndTime
+      });
+
       // 加载推荐人员
       this.loadRecommendedPersonnel();
     },
@@ -530,7 +563,24 @@ export default {
       }
       
       if (!this.form.planStartTime || !this.form.planEndTime) {
+        console.error('🚨 [验证失败] 时间字段为空:', {
+          planStartTime: this.form.planStartTime,
+          planEndTime: this.form.planEndTime,
+          startTimeType: typeof this.form.planStartTime,
+          endTimeType: typeof this.form.planEndTime
+        });
         return { isValid: false, message: '请设置完整的计划时间' }
+      }
+
+      // 🔧 额外验证：检查时间字符串是否有效
+      if (this.form.planStartTime === '' || this.form.planStartTime === 'undefined' || this.form.planStartTime === 'null') {
+        console.error('🚨 [验证失败] 开始时间为无效字符串:', this.form.planStartTime);
+        return { isValid: false, message: '开始时间格式无效，请重新设置' }
+      }
+
+      if (this.form.planEndTime === '' || this.form.planEndTime === 'undefined' || this.form.planEndTime === 'null') {
+        console.error('🚨 [验证失败] 结束时间为无效字符串:', this.form.planEndTime);
+        return { isValid: false, message: '结束时间格式无效，请重新设置' }
       }
       
       if (!this.taskInfo.taskId) {
@@ -1020,10 +1070,27 @@ export default {
       const textMap = {
         'EXCELLENT': '优秀',
         'GOOD': '良好',
-        'AVERAGE': '一般', 
+        'AVERAGE': '一般',
         'POOR': '较差'
       };
       return textMap[level] || '未知';
+    },
+
+    // 🔧 格式化日期时间为字符串
+    formatDateTime(date) {
+      if (!date) return '';
+
+      const d = new Date(date);
+      if (isNaN(d.getTime())) return '';
+
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const hours = String(d.getHours()).padStart(2, '0');
+      const minutes = String(d.getMinutes()).padStart(2, '0');
+      const seconds = String(d.getSeconds()).padStart(2, '0');
+
+      return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
     }
   }
 };

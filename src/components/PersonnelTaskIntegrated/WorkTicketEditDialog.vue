@@ -323,25 +323,25 @@ export default {
   },
   watch: {
     visible(val) {
-      console.log('=== visible changed ===')
-      console.log('visible:', val)
-      console.log('当前ticketData:', this.ticketData)
-      console.log('ticketData的keys:', this.ticketData ? Object.keys(this.ticketData) : 'ticketData is null')
+      // console.log('=== visible changed ===')
+      // console.log('visible:', val)
+      // console.log('当前ticketData:', this.ticketData)
+      // console.log('ticketData的keys:', this.ticketData ? Object.keys(this.ticketData) : 'ticketData is null')
       if (val && this.ticketData && this.ticketData.ticketId) {
-        console.log('visible变化触发初始化')
+        // console.log('visible变化触发初始化')
         this.initFormData()
         this.loadTaskRelatedData()
       }
     },
     ticketData: {
       handler(val, oldVal) {
-        console.log('=== ticketData watch triggered ===')
-        console.log('新值:', val)
-        console.log('新值的keys:', val ? Object.keys(val) : 'val is null')
-        console.log('旧值:', oldVal)
-        console.log('visible状态:', this.visible)
+        // console.log('=== ticketData watch triggered ===')
+        // console.log('新值:', val)
+        // console.log('新值的keys:', val ? Object.keys(val) : 'val is null')
+        // console.log('旧值:', oldVal)
+        // console.log('visible状态:', this.visible)
         if (val && this.visible) {
-          console.log('ticketData变化触发初始化')
+          // console.log('ticketData变化触发初始化')
           this.initFormData()
           this.loadTaskRelatedData()
         }
@@ -351,9 +351,21 @@ export default {
     }
   },
   methods: {
+    /**
+     * 发送状态消息到父组件
+     */
+    emitStatusMessage(text, type = 'info', autoRemoveDelay = 5000) {
+      this.$emit('status-message', {
+        text: text,
+        type: type,
+        timestamp: new Date(),
+        autoRemove: autoRemoveDelay > 0
+      })
+    },
+
     initFormData() {
       // 调试信息：打印传入的数据
-      console.log('WorkTicketEditDialog initFormData - ticketData:', this.ticketData)
+      // console.log('WorkTicketEditDialog initFormData - ticketData:', this.ticketData)
       
       // 从工票时间中提取时间部分
       const planStartTime = this.ticketData.planStartTime
@@ -406,36 +418,36 @@ export default {
         machineName: this.ticketData.machineName,
         personnelName: this.ticketData.personnelName
       }
-      
+
       // 调试信息：打印初始化后的表单数据
-      console.log('WorkTicketEditDialog initFormData - editForm:', this.editForm)
-      console.log('WorkTicketEditDialog initFormData - originalNames:', this.originalNames)
+      // console.log('WorkTicketEditDialog initFormData - editForm:', this.editForm)
+      // console.log('WorkTicketEditDialog initFormData - originalNames:', this.originalNames)
     },
     async loadTaskRelatedData() {
       if (!this.editForm.taskId) {
-        console.log('taskId为空，跳过加载任务相关数据，使用原始工票数据初始化选项')
+        // console.log('taskId为空，跳过加载任务相关数据，使用原始工票数据初始化选项')
         this.initOptionsFromTicketData()
         return
       }
-      
+
       try {
         const response = await getSimpleTaskRelatedData(this.editForm.taskId)
         if (response.code === 200 && response.data && response.data.success) {
           this.taskRelatedData = response.data
           this.initAllOptions()
         } else {
-          console.warn('获取任务相关数据失败，使用原始工票数据初始化:', response.msg)
+          // console.warn('获取任务相关数据失败，使用原始工票数据初始化:', response.msg)
           this.initOptionsFromTicketData()
         }
       } catch (error) {
-        console.error('获取任务相关数据失败，使用原始工票数据初始化:', error)
+        // console.error('获取任务相关数据失败，使用原始工票数据初始化:', error)
         this.initOptionsFromTicketData()
       }
     },
     
     // 新增方法：从原始工票数据初始化选项
     initOptionsFromTicketData() {
-      console.log('使用原始工票数据初始化选项')
+      // console.log('使用原始工票数据初始化选项')
       
       // 从工票数据中提取工作中心选项
       if (this.ticketData.workCenterId || this.ticketData.workCenterName) {
@@ -490,13 +502,13 @@ export default {
       } else {
         this.equipmentOptions = [{ machineryId: 1, machineryName: '默认设备', machineryCode: '' }]
       }
-      
-      console.log('从工票数据初始化的选项:')
-      console.log('- workCenterOptions:', this.workCenterOptions)
-      console.log('- teamOptions:', this.teamOptions)
-      console.log('- personnelOptions:', this.personnelOptions)
-      console.log('- processOptions:', this.processOptions)
-      console.log('- equipmentOptions:', this.equipmentOptions)
+
+      // console.log('从工票数据初始化的选项:')
+      // console.log('- workCenterOptions:', this.workCenterOptions)
+      // console.log('- teamOptions:', this.teamOptions)
+      // console.log('- personnelOptions:', this.personnelOptions)
+      // console.log('- processOptions:', this.processOptions)
+      // console.log('- equipmentOptions:', this.equipmentOptions)
       
       // 确保表单字段有正确的值
       this.$nextTick(() => {
@@ -515,14 +527,13 @@ export default {
         if (!this.editForm.machineryId && this.equipmentOptions.length > 0) {
           this.editForm.machineryId = this.equipmentOptions[0].machineryId
         }
-        
-        console.log('从工票数据设置表单值后的结果:', {
-          workCenterId: this.editForm.workCenterId,
-          teamId: this.editForm.teamId,
-          personnelId: this.editForm.personnelId,
-          processId: this.editForm.processId,
-          machineryId: this.editForm.machineryId
-        })
+        // console.log('从工票数据设置表单值后的结果:', {
+        //   workCenterId: this.editForm.workCenterId,
+        //   teamId: this.editForm.teamId,
+        //   personnelId: this.editForm.personnelId,
+        //   processId: this.editForm.processId,
+        //   machineryId: this.editForm.machineryId
+        // })
       })
     },
     
@@ -540,9 +551,8 @@ export default {
         processId: this.editForm.processId,
         machineryId: this.editForm.machineryId
       }
-      
-      console.log('initAllOptions - 当前表单值:', currentFormValues)
-      console.log('initAllOptions - taskRelatedData:', this.taskRelatedData)
+      // console.log('initAllOptions - 当前表单值:', currentFormValues)
+      // console.log('initAllOptions - taskRelatedData:', this.taskRelatedData)
       
       // 初始化工作中心选项 (从多个数据源获取)
       this.workCenterOptions = []
@@ -610,13 +620,12 @@ export default {
           workCenterName: '默认工作中心'
         })
       }
-      
-      console.log('初始化工作中心选项 (多源合并):', this.workCenterOptions)
-      console.log('可用数据源:', {
-        workstation: !!this.taskRelatedData.workstation,
-        workCenters: !!this.taskRelatedData.workCenters,
-        ticketDataWorkCenter: !!(this.ticketData && this.ticketData.workCenterId)
-      })
+      // console.log('初始化工作中心选项 (多源合并):', this.workCenterOptions)
+      // console.log('可用数据源:', {
+      //   workstation: !!this.taskRelatedData.workstation,
+      //   workCenters: !!this.taskRelatedData.workCenters,
+      //   ticketDataWorkCenter: !!(this.ticketData && this.ticketData.workCenterId)
+      // })
       
       // 初始化班组选项
       this.teamOptions = (this.taskRelatedData.teams || []).map(team => ({
@@ -744,20 +753,20 @@ export default {
         // 初始化完成，允许触发联动事件
         this.isInitializing = false
         
-        console.log('选项初始化完成，恢复表单值:', currentFormValues)
-        
+        // console.log('选项初始化完成，恢复表单值:', currentFormValues)
+
         // 调试信息
-        console.log('initAllOptions完成后的editForm:', {
-          workCenterId: this.editForm.workCenterId,
-          teamId: this.editForm.teamId,
-          personnelId: this.editForm.personnelId,
-          processId: this.editForm.processId,
-          machineryId: this.editForm.machineryId,
-          itemCode: this.editForm.itemCode,
-          itemName: this.editForm.itemName,
-          phoneNumber: this.editForm.phoneNumber,
-          dispatcherName: this.editForm.dispatcherName
-        })
+        // console.log('initAllOptions完成后的editForm:', {
+        //   workCenterId: this.editForm.workCenterId,
+        //   teamId: this.editForm.teamId,
+        //   personnelId: this.editForm.personnelId,
+        //   processId: this.editForm.processId,
+        //   machineryId: this.editForm.machineryId,
+        //   itemCode: this.editForm.itemCode,
+        //   itemName: this.editForm.itemName,
+        //   phoneNumber: this.editForm.phoneNumber,
+        //   dispatcherName: this.editForm.dispatcherName
+        // })
       })
     },
     onWorkCenterChange(value) {
@@ -830,7 +839,7 @@ export default {
       
       if (selectedPerson) {
         this.editForm.phoneNumber = selectedPerson.phoneNumber || ''
-        console.log('人员选择变化，更新电话号码:', selectedPerson.phoneNumber)
+        // console.log('人员选择变化，更新电话号码:', selectedPerson.phoneNumber)
       }
     },
     handleSubmit() {
@@ -873,11 +882,11 @@ export default {
               }
               
               submitData.planEndTime = `${nextDay} ${this.editForm.planEndTime}`
-              console.log('用户确认跨天作业:', {
-                startTime: submitData.planStartTime,
-                endTime: submitData.planEndTime,
-                originalEndTime: `${this.editForm.productionDate} ${this.editForm.planEndTime}`
-              })
+              // console.log('用户确认跨天作业:', {
+              //   startTime: submitData.planStartTime,
+              //   endTime: submitData.planEndTime,
+              //   originalEndTime: `${this.editForm.productionDate} ${this.editForm.planEndTime}`
+              // })
             } else {
               submitData.planEndTime = `${this.editForm.productionDate} ${this.editForm.planEndTime}`
             }
@@ -890,15 +899,15 @@ export default {
         try {
           const response = await reissueRecalledWorkTicket(submitData)
           if (response.code === 200) {
-            this.$message.success('工票重新发放成功')
+            this.emitStatusMessage('工票重新发放成功', 'success')
             this.$emit('success')
             this.handleClose()
           } else {
-            this.$message.error(response.msg || '工票重新发放失败')
+            this.emitStatusMessage(response.msg || '工票重新发放失败', 'error')
           }
         } catch (error) {
-          console.error('工票重新发放失败:', error)
-          this.$message.error('工票重新发放失败: ' + (error.message || '未知错误'))
+          // console.error('工票重新发放失败:', error)
+          this.emitStatusMessage('工票重新发放失败: ' + (error.message || '未知错误'), 'error')
         } finally {
           this.loading = false
         }
@@ -907,17 +916,17 @@ export default {
     
     // 根据原始名称字段匹配ID
     matchIdsByNames() {
-      console.log('开始根据名称匹配ID:', this.originalNames)
-      console.log('当前可用选项数据:')
-      console.log('- workCenterOptions:', this.workCenterOptions)
-      console.log('- teamOptions:', this.teamOptions)
-      console.log('- processOptions:', this.processOptions)  
-      console.log('- equipmentOptions:', this.equipmentOptions)
+      // console.log('开始根据名称匹配ID:', this.originalNames)
+      // console.log('当前可用选项数据:')
+      // console.log('- workCenterOptions:', this.workCenterOptions)
+      // console.log('- teamOptions:', this.teamOptions)
+      // console.log('- processOptions:', this.processOptions)
+      // console.log('- equipmentOptions:', this.equipmentOptions)
       
       // 匹配工作中心ID - 增强匹配逻辑
       if (!this.editForm.workCenterId && this.originalNames.workCenterName && this.workCenterOptions.length > 0) {
-        console.log(`尝试匹配工作中心名称: "${this.originalNames.workCenterName}"`)
-        console.log('工作中心选项详情:', this.workCenterOptions.map(wc => ({ id: wc.workCenterId, name: wc.workCenterName })))
+        // console.log(`尝试匹配工作中心名称: "${this.originalNames.workCenterName}"`)
+        // console.log('工作中心选项详情:', this.workCenterOptions.map(wc => ({ id: wc.workCenterId, name: wc.workCenterName })))
         
         // 1. 精确匹配
         let workCenter = this.workCenterOptions.find(wc => wc.workCenterName === this.originalNames.workCenterName)
@@ -938,34 +947,34 @@ export default {
         }
         
         if (workCenter) {
-          console.log(`✅ 根据工作中心名称 "${this.originalNames.workCenterName}" 找到ID:`, workCenter.workCenterId)
+          // console.log(`✅ 根据工作中心名称 "${this.originalNames.workCenterName}" 找到ID:`, workCenter.workCenterId)
           this.editForm.workCenterId = workCenter.workCenterId
         } else {
-          console.log(`❌ 未找到工作中心名称 "${this.originalNames.workCenterName}" 对应的ID`)
+          // console.log(`❌ 未找到工作中心名称 "${this.originalNames.workCenterName}" 对应的ID`)
           // 如果完全找不到，使用第一个选项作为默认值
           if (this.workCenterOptions.length > 0) {
-            console.log('使用第一个工作中心作为默认值:', this.workCenterOptions[0])
+            // console.log('使用第一个工作中心作为默认值:', this.workCenterOptions[0])
             this.editForm.workCenterId = this.workCenterOptions[0].workCenterId
           }
         }
       } else if (!this.editForm.workCenterId && this.workCenterOptions.length > 0) {
         // 如果没有原始名称，但有选项，使用第一个选项
-        console.log('没有工作中心名称匹配，使用第一个选项:', this.workCenterOptions[0])
+        // console.log('没有工作中心名称匹配，使用第一个选项:', this.workCenterOptions[0])
         this.editForm.workCenterId = this.workCenterOptions[0].workCenterId
       }
       
       // 匹配班组ID
       if (!this.editForm.teamId && this.originalNames.teamName) {
-        console.log(`尝试匹配班组名称: "${this.originalNames.teamName}"`)
-        console.log('班组选项详情:', this.teamOptions.map(t => ({ id: t.teamId, name: t.teamName })))
+        // console.log(`尝试匹配班组名称: "${this.originalNames.teamName}"`)
+        // console.log('班组选项详情:', this.teamOptions.map(t => ({ id: t.teamId, name: t.teamName })))
         
         const team = this.teamOptions.find(t => t.teamName === this.originalNames.teamName)
         if (team) {
-          console.log(`✅ 根据班组名称 "${this.originalNames.teamName}" 找到ID:`, team.teamId)
+          // console.log(`✅ 根据班组名称 "${this.originalNames.teamName}" 找到ID:`, team.teamId)
           this.editForm.teamId = team.teamId
         } else {
-          console.log(`❌ 未找到班组名称 "${this.originalNames.teamName}" 对应的ID`)
-          console.log('可能的原因：1) 班组数据未正确加载；2) 名称不匹配；3) 数据结构问题')
+          // console.log(`❌ 未找到班组名称 "${this.originalNames.teamName}" 对应的ID`)
+          // console.log('可能的原因：1) 班组数据未正确加载；2) 名称不匹配；3) 数据结构问题')
         }
       }
       
@@ -973,10 +982,10 @@ export default {
       if (!this.editForm.processId && this.originalNames.processName) {
         const process = this.processOptions.find(p => p.processName === this.originalNames.processName)
         if (process) {
-          console.log(`根据工序名称 "${this.originalNames.processName}" 找到ID:`, process.processId)
+          // console.log(`根据工序名称 "${this.originalNames.processName}" 找到ID:`, process.processId)
           this.editForm.processId = process.processId
         } else {
-          console.log(`未找到工序名称 "${this.originalNames.processName}" 对应的ID`)
+          // console.log(`未找到工序名称 "${this.originalNames.processName}" 对应的ID`)
         }
       }
       
@@ -984,21 +993,21 @@ export default {
       if (!this.editForm.machineryId && this.originalNames.machineName) {
         const machine = this.equipmentOptions.find(m => m.machineryName === this.originalNames.machineName)
         if (machine) {
-          console.log(`根据设备名称 "${this.originalNames.machineName}" 找到ID:`, machine.machineryId)
+          // console.log(`根据设备名称 "${this.originalNames.machineName}" 找到ID:`, machine.machineryId)
           this.editForm.machineryId = machine.machineryId
         } else {
-          console.log(`未找到设备名称 "${this.originalNames.machineName}" 对应的ID`)
+          // console.log(`未找到设备名称 "${this.originalNames.machineName}" 对应的ID`)
         }
       }
       
       // 工作中心ID通常从workstation中获取，这里不处理
       
-      console.log('名称匹配完成后的表单:', {
-        workCenterId: this.editForm.workCenterId,
-        teamId: this.editForm.teamId,
-        processId: this.editForm.processId,
-        machineryId: this.editForm.machineryId
-      })
+      // console.log('名称匹配完成后的表单:', {
+      //   workCenterId: this.editForm.workCenterId,
+      //   teamId: this.editForm.teamId,
+      //   processId: this.editForm.processId,
+      //   machineryId: this.editForm.machineryId
+      // })
     },
     
     handleClose() {

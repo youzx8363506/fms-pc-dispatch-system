@@ -44,6 +44,7 @@ export function getPersonnelTaskGanttData(query) {
  * @param {Object} query 查询条件
  * @param {Number} query.personnelId 人员ID（可选）
  * @param {String} query.workorderCode 工单编号（可选）
+ * @param {String} query.workorder_code 工单编号（可选，优先级高）
  * @param {String} query.productCode 产品编号（可选）
  * @param {String} query.processCode 工序编号（可选）
  * @param {String} query.taskCode 任务编号（可选）
@@ -51,8 +52,17 @@ export function getPersonnelTaskGanttData(query) {
  * @returns {Promise}
  */
 export function getPersonnelTaskDetails(query) {
-  // 使用真实的后端接口，而非不存在的接口
-  return getWorkTicketsByTaskCode('TASK20250007')  // 临时使用固定任务ID，实际应根据query参数调整
+  // 使用真实的后端接口，根据query参数中的taskCode调用
+  if (query && query.taskCode) {
+    // 传递额外的workorder_code参数
+    const extendedQuery = {
+      ...query,
+      workorder_code: query.workorder_code || query.workorderCode
+    }
+    return getWorkTicketsByTaskCode(query.taskCode, extendedQuery)
+  }
+  // 如果没有指定任务编号，返回空数据
+  return Promise.resolve({ code: 200, data: [], total: 0 })
 }
 
 /**
@@ -81,7 +91,7 @@ export function deleteDispatchOrder(dispatchIds) {
 }
 
 /**
- * 发放派工单
+ * 发放派工单（单个）
  * @param {Number} dispatchId 派工单ID
  * @returns {Promise}
  */
@@ -89,6 +99,42 @@ export function issueDispatchOrder(dispatchId) {
   return request({
     url: `/mes/dispatch/personnel/issue/${dispatchId}`,
     method: 'post'
+  })
+}
+
+/**
+ * 发放工票（单个）
+ * @param {Object} data 发放数据
+ * @param {Number} data.ticketId 工票ID
+ * @param {Number} data.operatorId 操作员ID
+ * @param {String} data.operatorName 操作员姓名
+ * @param {String} data.equipmentCode 设备编号
+ * @param {String} data.issueRemark 发放备注
+ * @returns {Promise}
+ */
+export function issueWorkTicket(data) {
+  return request({
+    url: '/mes/dispatch/work-ticket/issue',
+    method: 'post',
+    data: data
+  })
+}
+
+/**
+ * 批量发放工票
+ * @param {Object} data 批量发放数据
+ * @param {Array} data.ticketIds 工票ID列表 [123, 124, 125]
+ * @param {Number} data.operatorId 操作员ID
+ * @param {String} data.operatorName 操作员姓名
+ * @param {String} data.equipmentCode 设备编号（可选）
+ * @param {String} data.issueRemark 发放备注（可选）
+ * @returns {Promise}
+ */
+export function batchIssueWorkTickets(data) {
+  return request({
+    url: '/mes/dispatch/work-ticket/batch-issue',
+    method: 'post',
+    data: data
   })
 }
 
@@ -223,14 +269,38 @@ export function getDispatchRecordsByTaskId(taskId) {
   })
 }
 
+// API调用缓存和防重复调用机制
+const apiCallCache = new Map()
+const pendingCalls = new Map()
+
 /**
  * 根据任务编号获取对应人员的工票信息 - 使用现有工票接口
- * @param {String} taskCode 任务编号，如TASK20250007  
+ * @param {String} taskCode 任务编号，如TASK20250007
+ * @param {Object} extendedQuery 扩展查询参数（可选）
+ * @param {String} extendedQuery.workorder_code 工单编号（可选）
  * @returns {Promise}
  */
-export function getWorkTicketsByTaskCode(taskCode) {
-  // 首先通过任务编号获取任务的数字ID
-  return request({
+export function getWorkTicketsByTaskCode(taskCode, extendedQuery = {}) {
+  // 生成缓存键
+  const cacheKey = `${taskCode}_${JSON.stringify(extendedQuery)}`
+
+  // 检查是否有相同的请求正在进行中
+  if (pendingCalls.has(cacheKey)) {
+    // console.log('🔄 [API] 检测到重复调用，返回进行中的请求:', cacheKey)
+    return pendingCalls.get(cacheKey)
+  }
+
+  // 检查缓存（30秒内的数据直接返回）
+  const cached = apiCallCache.get(cacheKey)
+  if (cached && Date.now() - cached.timestamp < 30000) {
+    // console.log('💾 [API] 返回缓存数据:', cacheKey)
+    return Promise.resolve(cached.data)
+  }
+
+  // console.log('🌐 [API] 发起新的API调用:', cacheKey)
+
+  // 创建API调用Promise并添加缓存机制
+  const apiPromise = request({
     url: '/mes/pro/protask/list',
     method: 'get',
     params: {
@@ -240,16 +310,24 @@ export function getWorkTicketsByTaskCode(taskCode) {
     if (response.code === 200 && response.rows && response.rows.length > 0) {
       const task = response.rows[0]
       const numericTaskId = task.taskId
-      
-      // 使用正确的工票接口路径
+
+      // 使用正确的工票接口路径，添加workorder_code参数
+      const requestParams = {
+        taskId: numericTaskId,
+        pageNum: 1,
+        pageSize: 100
+      }
+
+      // 如果提供了workorder_code，添加到请求参数中
+      if (extendedQuery.workorder_code) {
+        requestParams.workorder_code = extendedQuery.workorder_code
+        // console.log('🔧 [API] 添加workorder_code参数:', extendedQuery.workorder_code)
+      }
+
       return request({
         url: '/mes/dispatch/work-tickets',
-        method: 'get', 
-        params: {
-          taskId: numericTaskId,
-          pageNum: 1,
-          pageSize: 100
-        }
+        method: 'get',
+        params: requestParams
       }).then(ticketResponse => {
         // 重新组织返回数据结构，便于甘特图使用
         if (ticketResponse.code === 200 && ticketResponse.data && ticketResponse.data.rows) {
@@ -303,10 +381,27 @@ export function getWorkTicketsByTaskCode(taskCode) {
     } else {
       return Promise.resolve({ code: 200, data: [], msg: '任务不存在' })
     }
+  }).then(result => {
+    // 成功后缓存结果
+    apiCallCache.set(cacheKey, {
+      data: result,
+      timestamp: Date.now()
+    })
+    // 清理pendingCalls
+    pendingCalls.delete(cacheKey)
+    // console.log('✅ [API] 请求完成并缓存:', cacheKey)
+    return result
   }).catch(error => {
-    console.error('查询工票信息失败:', error)
+    // 失败后也要清理pendingCalls
+    pendingCalls.delete(cacheKey)
+    // console.error('❌ [API] 查询工票信息失败:', error)
     return Promise.resolve({ code: 500, data: [], msg: '查询失败: ' + error.message })
   })
+
+  // 将Promise添加到进行中的调用列表
+  pendingCalls.set(cacheKey, apiPromise)
+
+  return apiPromise
 }
 
 /**

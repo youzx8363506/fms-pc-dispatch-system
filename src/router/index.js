@@ -143,6 +143,17 @@ export const constantRoutes = [
         meta: { title: '多段不连续甘特图测试', icon: 'el-icon-s-data' }
       }
     ]
+  },
+  // iframe路由 - 人员任务一体化管理独立页面
+  {
+    path: '/mes/dispatch/personnel-task-integrated',
+    component: () => import('@/views/mes/dispatch/personnelDispatch/personnelTaskIntegrated'),
+    name: 'PersonnelTaskIntegratedIframe',
+    hidden: true,
+    meta: {
+      title: '人员任务一体化管理',
+      noCache: true
+    }
   }
 ]
 

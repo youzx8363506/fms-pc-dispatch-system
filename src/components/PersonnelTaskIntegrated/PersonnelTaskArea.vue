@@ -63,6 +63,11 @@ export default {
     externalData: {
       type: Object,
       default: () => ({})
+    },
+    // 任务编号，用于加载特定任务的数据
+    taskCode: {
+      type: String,
+      default: ''
     }
   },
   
@@ -91,6 +96,18 @@ export default {
   
   methods: {
     /**
+     * 发送状态消息到父组件
+     */
+    emitStatusMessage(text, type = 'info', autoRemoveDelay = 5000) {
+      this.$emit('status-message', {
+        text: text,
+        type: type,
+        timestamp: new Date(),
+        autoRemove: autoRemoveDelay > 0
+      })
+    },
+
+    /**
      * 初始化数据
      */
     async initData() {
@@ -108,14 +125,14 @@ export default {
         const response = await getPersonnelList({})
         if (response.code === 200 && response.rows) {
           this.personnelList = response.rows
-          console.log('Personnel data loaded:', this.personnelList.length)
+          // console.log('Personnel data loaded:', this.personnelList.length)
         } else {
-          console.warn('人员数据加载为空')
+          // console.warn('人员数据加载为空')
           this.personnelList = []
         }
       } catch (error) {
-        console.error('Failed to load personnel data:', error)
-        this.$message.error('加载人员数据失败：' + error.message)
+        // console.error('Failed to load personnel data:', error)
+        this.emitStatusMessage('加载人员数据失败：' + error.message, 'error')
         this.personnelList = []
       } finally {
         this.loading = false
@@ -129,7 +146,11 @@ export default {
       this.ganttLoading = true
       try {
         // 使用真实API获取甘特图数据
-        const response = await getWorkTicketsByTaskCode('TASK20250007')
+        if (!this.taskCode) {
+          // console.warn('PersonnelTaskArea: 未提供taskCode，跳过数据加载')
+          return
+        }
+        const response = await getWorkTicketsByTaskCode(this.taskCode)
         if (response.code === 200 && response.data) {
           // 转换为甘特图格式
           this.ganttData = {
@@ -142,13 +163,13 @@ export default {
             })),
             links: []
           }
-          console.log('Gantt data loaded:', this.ganttData.data.length)
+          // console.log('Gantt data loaded:', this.ganttData.data.length)
         } else {
           this.ganttData = { data: [], links: [] }
         }
       } catch (error) {
-        console.error('Failed to load gantt data:', error)
-        this.$message.error('加载甘特图数据失败：' + error.message)
+        // console.error('Failed to load gantt data:', error)
+        this.emitStatusMessage('加载甘特图数据失败：' + error.message, 'error')
         this.ganttData = { data: [], links: [] }
       } finally {
         this.ganttLoading = false
@@ -168,64 +189,64 @@ export default {
      * 人员点击事件
      */
     handlePersonnelClick(personnel) {
-      console.log('Personnel clicked:', personnel)
+      // console.log('Personnel clicked:', personnel)
       this.$emit('personnel-clicked', personnel)
     },
-    
+
     /**
      * 人员选择事件
      */
     handlePersonnelSelect(selectedPersonnel) {
       this.selectedPersonnel = selectedPersonnel
-      console.log('Personnel selected:', selectedPersonnel)
+      // console.log('Personnel selected:', selectedPersonnel)
       this.$emit('personnel-selected', selectedPersonnel)
     },
-    
+
     /**
      * 分配任务点击事件
      */
     handleAssignTaskClick(personnel) {
-      console.log('Assign task clicked:', personnel)
+      // console.log('Assign task clicked:', personnel)
       this.$emit('assign-task', personnel)
     },
-    
+
     /**
      * 显示排班详情事件
      */
     handleShowScheduleDetail(personnel) {
-      console.log('Show schedule detail:', personnel)
+      // console.log('Show schedule detail:', personnel)
       this.$emit('show-schedule-detail', personnel)
     },
-    
+
     /**
      * 甘特图任务点击事件
      */
     handleGanttTaskClick(taskId, e) {
-      console.log('Gantt task clicked:', taskId)
+      // console.log('Gantt task clicked:', taskId)
       this.$emit('gantt-task-clicked', taskId, e)
     },
-    
+
     /**
      * 甘特图任务双击事件
      */
     handleGanttTaskDblClick(taskId, e) {
-      console.log('Gantt task double clicked:', taskId)
+      // console.log('Gantt task double clicked:', taskId)
       this.$emit('gantt-task-double-clicked', taskId, e)
     },
-    
+
     /**
      * 甘特图日期变化事件
      */
     handleDateChange(date) {
-      console.log('Gantt date changed:', date)
+      // console.log('Gantt date changed:', date)
       this.$emit('gantt-date-changed', date)
     },
-    
+
     /**
      * 甘特图刷新事件
      */
     handleGanttRefresh() {
-      console.log('Gantt refresh requested')
+      // console.log('Gantt refresh requested')
       this.loadGanttData()
     }
   }

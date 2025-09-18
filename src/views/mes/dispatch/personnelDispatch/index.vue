@@ -1,74 +1,118 @@
 <template>
   <div class="personnel-dispatch-container">
-    <!-- 查询条件区域 -->
-    <QueryConditions 
-      ref="queryConditions"
-      @query="handleTaskQuery" 
-      @reset="handleQueryReset"
-    />
-    
-    <!-- 待派工任务列表区域 -->
-    <ScheduleTaskList 
-      ref="taskList"
-      :tasks="scheduleTasks"
-      :loading="taskLoading"
-      @dispatch="handleDispatchClick"
-      @batch-dispatch="handleBatchDispatchClick"
-      @tasks-selection-change="handleTasksSelectionChange"
-      @task-select="handleTaskSelect"
-      @task-detail="handleTaskDetail"
-      @refresh="handleTaskRefresh"
-    />
-    
-    <!-- 主要内容区域 - 分为左右两部分 -->
-    <div class="main-content-area">
-      <!-- 左侧：人员任务区域 -->
-      <div class="personnel-area">
-        <!-- 人员信息列表 -->
-        <PersonnelInfoList 
-          ref="personnelList"
-          :personnel-list="availablePersonnel"
-          :selected-personnel="selectedPersonnel"
-          @personnel-click="handlePersonnelClick"
-          @personnel-select="handlePersonnelSelect"
-          @assign-task="handleAssignTaskClick"
-          @show-schedule-detail="handleShowScheduleDetail"
-        />
-        
-        <!-- 人员甘特图 -->
-        <PersonnelGanttChart 
-          ref="ganttChart"
-          :gantt-data="ganttData"
-          :personnel-list="selectedPersonnel"
-          :loading="ganttLoading"
-          @task-click="handleGanttTaskClick"
-          @task-dblclick="handleGanttTaskDblClick"
-          @date-change="handleDateChange"
-          @refresh="handleGanttRefresh"
-        />
-      </div>
-      
-      <!-- 右侧：工票详情区域 -->
-      <div class="work-ticket-area">
-        <!-- 工票列表 -->
-        <WorkTicketList 
-          ref="ticketList"
-          :work-ticket-list="workTickets"
-          :total="ticketTotal"
-          :loading="ticketLoading"
-          @ticket-query="handleTicketQuery"
-          @ticket-reset="handleTicketQueryReset"
-          @ticket-selection-change="handleTicketSelectionChange"
-          @ticket-row-click="handleTicketRowClick"
-          @get-ticket-list="handleGetTicketList"
-          @dispatch-ticket="handleDispatchTicket"
-          @start-ticket="handleStartTicket"
-          @complete-ticket="handleCompleteTicket"
-          @refresh-data="handleTicketRefresh"
-          @export-tickets="handleExportTickets"
-        />
-      </div>
-    </div>
+    <el-tabs v-model="activeTab" @tab-click="handleTabClick" class="custom-tabs">
+      <!-- 第一个Tab：待派工任务列表 -->
+      <el-tab-pane name="taskList" class="task-list-tab">
+        <span slot="label" class="tab-label">
+          <i class="el-icon-s-order tab-icon"></i>
+          <span class="tab-text">待派工任务列表</span>
+          <el-badge :value="scheduleTasks.length" class="task-count-badge" type="primary" v-if="scheduleTasks.length > 0"></el-badge>
+        </span>
+
+        <div class="tab-content">
+          <!-- 查询条件区域 -->
+          <div class="query-section">
+            <QueryConditions
+              ref="queryConditions"
+              @query="handleTaskQuery"
+              @reset="handleQueryReset"
+            />
+          </div>
+
+          <!-- 待派工任务列表区域 -->
+          <div class="task-list-section">
+            <ScheduleTaskList
+              ref="taskList"
+              :tasks="scheduleTasks"
+              :loading="taskLoading"
+              @dispatch="handleDispatchClick"
+              @batch-dispatch="handleBatchDispatchClick"
+              @tasks-selection-change="handleTasksSelectionChange"
+              @task-select="handleTaskSelect"
+              @task-detail="handleTaskDetail"
+              @refresh="handleTaskRefresh"
+            />
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- 第二个Tab：人员任务一体化管理 -->
+      <el-tab-pane name="personnelManagement" class="personnel-management-tab">
+        <span slot="label" class="tab-label">
+          <i class="el-icon-s-custom tab-icon"></i>
+          <span class="tab-text">人员任务一体化管理</span>
+          <el-tag size="mini" type="success" effect="plain" v-if="selectedTask">已选任务</el-tag>
+        </span>
+        <!-- 人员任务一体化管理区域 - 使用iframe隔离甘特图冲突 -->
+        <div class="personnel-task-integrated-area" :class="{ 'fullscreen': isFullscreen }">
+          <div class="iframe-header">
+            <div class="header-left">
+              <div class="header-title">
+                <i class="el-icon-s-data header-icon"></i>
+                <h3>人员任务一体化管理</h3>
+              </div>
+              <div class="selected-task-info" v-if="selectedTask">
+                <div class="task-info-card">
+                  <el-tag type="success" size="small" effect="dark" class="task-tag">
+                    <i class="el-icon-check"></i>
+                    当前任务: {{ selectedTask.taskCode }}
+                  </el-tag>
+                  <div class="task-detail">
+                    <span class="task-name">{{ selectedTask.taskName }}</span>
+                    <span class="task-workorder">工单: {{ selectedTask.workorderCode }}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="no-task-selected" v-else>
+                <div class="empty-state">
+                  <i class="el-icon-warning-outline empty-icon"></i>
+                  <el-tag type="warning" size="small" effect="plain" class="empty-tag">
+                    请从待派工任务列表中选择任务
+                  </el-tag>
+                </div>
+              </div>
+            </div>
+            <div class="iframe-actions">
+              <el-button
+                size="small"
+                type="primary"
+                icon="el-icon-refresh"
+                @click="refreshIframe"
+                class="action-btn"
+              >
+                刷新数据
+              </el-button>
+              <el-button
+                size="small"
+                :type="isFullscreen ? 'warning' : 'success'"
+                :icon="isFullscreen ? 'el-icon-aim' : 'el-icon-full-screen'"
+                @click="toggleFullscreen"
+                class="action-btn"
+              >
+                {{ isFullscreen ? '退出全屏' : '全屏显示' }}
+              </el-button>
+            </div>
+          </div>
+
+          <div class="iframe-container">
+            <iframe
+              ref="personnelTaskIframe"
+              :src="iframeUrl"
+              class="personnel-task-iframe"
+              frameborder="0"
+              scrolling="yes"
+              @load="handleIframeLoad"
+            ></iframe>
+
+            <!-- 加载状态 -->
+            <div v-if="iframeLoading" class="iframe-loading">
+              <i class="el-icon-loading"></i>
+              <span>正在加载人员任务一体化管理...</span>
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+    </el-tabs>
     
     <!-- 原派工对话框（保留） -->
     <DispatchDialog 
@@ -288,10 +332,6 @@
 import { dispatchLog } from '@/utils/dispatch/monitoringSystem'
 import QueryConditions from './components/QueryConditions'
 import ScheduleTaskList from './components/ScheduleTaskList'
-import PersonnelInfoList from './components/PersonnelInfoList'
-import PersonnelGanttChart from './components/PersonnelGanttChart'
-import TicketQueryConditions from './components/TicketQueryConditions'
-import WorkTicketList from './components/WorkTicketList'
 import DispatchDialog from './components/DispatchDialog'
 import WorkHourDispatchDialog from './components/WorkHourDispatchDialog'
 import BatchDispatchDialog from './components/BatchDispatchDialog'
@@ -320,10 +360,6 @@ export default {
   components: {
     QueryConditions,
     ScheduleTaskList,
-    PersonnelInfoList,
-    PersonnelGanttChart,
-    TicketQueryConditions,
-    WorkTicketList,
     DispatchDialog,
     WorkHourDispatchDialog,
     BatchDispatchDialog,
@@ -332,11 +368,15 @@ export default {
   },
   data() {
     return {
+      // Tab页管理
+      activeTab: 'taskList',
+
       // 工序排产任务数据
       scheduleTasks: [],
       taskLoading: false,
       selectedTask: null,
       selectedTasks: [],
+      lastSentTaskId: null, // 记录上次发送给iframe的任务ID，避免重复发送
       
       // 人员数据
       availablePersonnel: [],
@@ -374,13 +414,23 @@ export default {
         processCode: null,
         processName: null
       },
-      
+
       ticketQueryParams: {
         pageNum: 1,
         pageSize: 20,
         orderByColumn: 'create_time',
         isAsc: 'desc'
-      }
+      },
+
+      // 集成任务管理相关 - iframe模式
+      showIntegratedTask: false,
+      integratedTaskEnabled: false,
+      integratedTaskData: null,
+
+      // iframe相关配置
+      iframeUrl: '',
+      iframeLoading: true,
+      isFullscreen: false
     }
   },
   
@@ -388,6 +438,13 @@ export default {
     // console.log('[派工编辑] 主组件created - 检查方法定义')
     // console.log('[派工编辑] handleEditDispatch存在:', typeof this.handleEditDispatch)
     // console.log('[派工编辑] 组件名称:', this.$options.name)
+
+    // 初始化iframe URL
+    this.initIframeUrl()
+
+    // 监听来自iframe的消息
+    this.setupIframeMessageListener()
+
     this.initPage()
   },
   
@@ -404,7 +461,12 @@ export default {
       }
     }, 1000)
   },
-  
+
+  beforeDestroy() {
+    // 清理iframe消息监听器
+    window.removeEventListener('message', this.handleIframeMessage)
+  },
+
   methods: {
     /**
      * 页面初始化
@@ -507,47 +569,54 @@ export default {
           responseCode: response.data?.code,
           personnelData: response.data?.data
         })
-        
-        if (response.data && response.data.code === 200) {
-          this.availablePersonnel = response.data.data || []
-          
-          // 🔧 详细输出每个人员的工时相关字段
-          dispatchLog.detailedData('人员列表详细数据')
-          this.availablePersonnel.forEach((person, index) => {
-            dispatchLog.detailedData(`人员 ${index + 1}: ${person.personnelName || person.userName}`, {
-              personnelId: person.personnelId,
-              userId: person.userId,
-              assignedWorkHours: person.assignedWorkHours,
-              dispatchedHours: person.dispatchedHours,
-              scheduledHours: person.scheduledHours,
-              availableWorkHours: person.availableWorkHours,
-              dispatchQuantity: person.dispatchQuantity,
-              dispatchId: person.dispatchId,
-              planStartTime: person.planStartTime,
-              planEndTime: person.planEndTime,
-              standardTime: person.standardTime,
-              standardManualTime: person.standardManualTime,
-              standardMachineTime: person.standardMachineTime,
-              hasSchedule: person.hasSchedule,
-              scheduleDetail: person.scheduleDetail,
-              workHours: person.workHours,
-              完整对象: person
-            })
-          })
-        } else {
-          dispatchLog.warn('主接口返回异常，使用兜底接口')
-          // 兜底：使用原有API
-          getPersonnelList(query).then(fallbackResponse => {
-            dispatchLog.api('兜底接口返回数据', {
-              fallbackResponse: fallbackResponse,
-              fallbackData: fallbackResponse.data
-            })
-            this.availablePersonnel = fallbackResponse.data || []
-          }).catch(fallbackError => {
-            dispatchLog.error('兜底加载人员列表失败', fallbackError)
-            this.availablePersonnel = []
-          })
+
+        // 🔧 修复：优化响应数据处理逻辑，支持多种数据格式
+        let personnelData = []
+
+        if (response.data) {
+          // 标准格式：{code: 200, data: [...]}
+          if (response.data.code === 200) {
+            personnelData = response.data.data || []
+          }
+          // 简化格式：{data: [...]}
+          else if (Array.isArray(response.data.data)) {
+            personnelData = response.data.data
+          }
+          // 直接数组格式：[...]
+          else if (Array.isArray(response.data)) {
+            personnelData = response.data
+          }
         }
+        // 兼容直接返回数组的情况
+        else if (Array.isArray(response)) {
+          personnelData = response
+        }
+
+        this.availablePersonnel = personnelData
+
+        // 🔧 详细输出每个人员的工时相关字段
+        dispatchLog.detailedData('人员列表详细数据')
+        this.availablePersonnel.forEach((person, index) => {
+          dispatchLog.detailedData(`人员 ${index + 1}: ${person.personnelName || person.userName}`, {
+            personnelId: person.personnelId,
+            userId: person.userId,
+            assignedWorkHours: person.assignedWorkHours,
+            dispatchedHours: person.dispatchedHours,
+            scheduledHours: person.scheduledHours,
+            availableWorkHours: person.availableWorkHours,
+            dispatchQuantity: person.dispatchQuantity,
+            dispatchId: person.dispatchId,
+            planStartTime: person.planStartTime,
+            planEndTime: person.planEndTime,
+            standardTime: person.standardTime,
+            standardManualTime: person.standardManualTime,
+            standardMachineTime: person.standardMachineTime,
+            hasSchedule: person.hasSchedule,
+            scheduleDetail: person.scheduleDetail,
+            workHours: person.workHours,
+            完整对象: person
+          })
+        })
         
         // 默认选择前几个人员显示甘特图
         if (this.availablePersonnel.length > 0) {
@@ -642,8 +711,8 @@ export default {
      * 处理派工按钮点击
      */
     handleDispatchClick(task) {
-      console.log('=== ✅ handleDispatchClick 被调用 ===')
-      console.log('任务数据:', task)
+      // console.log('=== ✅ handleDispatchClick 被调用 ===')
+      // console.log('任务数据:', task)
       
       // 修复任务信息映射，确保所有字段都有正确的值
       this.currentDispatchTask = {
@@ -696,8 +765,8 @@ export default {
         status: task.status
       }
       
-      console.log('设置 currentDispatchTask:', this.currentDispatchTask)
-      console.log('设置 workHourDispatchDialogVisible = true')
+      // console.log('设置 currentDispatchTask:', this.currentDispatchTask)
+      // console.log('设置 workHourDispatchDialogVisible = true')
       this.workHourDispatchDialogVisible = true
     },
     
@@ -720,7 +789,83 @@ export default {
      * 处理任务选择
      */
     handleTaskSelect(task) {
+      console.log('🎯 [任务选择] 开始处理任务选择变化')
+
+      // 更新选中的任务
+      const previousTask = this.selectedTask
       this.selectedTask = task
+
+      // 检查任务是否真正发生了变化
+      const taskChanged = this.isTaskChanged(previousTask, task)
+
+      if (!taskChanged) {
+        console.log('📝 [任务选择] 任务未变化，跳过iframe通信')
+        return
+      }
+
+      console.log('🔄 [任务选择] 检测到任务变化，准备通知iframe')
+
+      // 只有在人员任务管理Tab激活时才发送消息，否则缓存任务信息
+      if (this.activeTab === 'personnelManagement' && task && task.taskCode) {
+        this.sendTaskToIframe(task)
+      } else {
+        console.log('📋 [任务选择] 当前不在人员管理Tab，任务信息已缓存')
+      }
+    },
+
+    /**
+     * 检查任务是否发生变化
+     */
+    isTaskChanged(previousTask, currentTask) {
+      // 如果之前没有任务，现在有任务，则是变化
+      if (!previousTask && currentTask) return true
+
+      // 如果之前有任务，现在没有任务，则是变化
+      if (previousTask && !currentTask) return true
+
+      // 如果都没有任务，则没有变化
+      if (!previousTask && !currentTask) return false
+
+      // 比较任务ID是否相同
+      return previousTask.taskId !== currentTask.taskId
+    },
+
+    /**
+     * 发送任务信息到iframe
+     */
+    sendTaskToIframe(task) {
+      if (!task || !task.taskCode) {
+        console.warn('⚠️ [任务选择] 任务对象或taskCode为空，无法发送消息')
+        return
+      }
+
+      // 避免重复发送相同的任务
+      if (this.lastSentTaskId === task.taskId) {
+        console.log('📝 [任务选择] 相同任务已发送，跳过重复通信')
+        return
+      }
+
+      // 临时修复：如果所有任务的taskCode都相同，使用taskId作为唯一标识
+      const uniqueTaskCode = task.taskCode && task.taskCode !== 'TASK20250013'
+        ? task.taskCode
+        : `TASK_${task.taskId}_${Date.now().toString().slice(-6)}`
+
+      const messageData = {
+        taskCode: uniqueTaskCode,
+        taskId: task.taskId,
+        taskName: task.taskName,
+        workorderCode: task.workorderCode,
+        workorder_code: task.workorderCode,
+        itemName: task.itemName,
+        processName: task.processName,
+        timestamp: new Date().getTime()
+      }
+
+      console.log('🚀 [任务选择] 发送TASK_SELECTED消息到iframe:', messageData.taskId)
+      this.sendMessageToIframe('TASK_SELECTED', messageData)
+
+      // 记录已发送的任务ID
+      this.lastSentTaskId = task.taskId
     },
     
     /**
@@ -1216,8 +1361,298 @@ export default {
       
       // 刷新工票列表
       this.loadWorkTickets()
-      
+
       this.$message.success('派工单编辑成功')
+    },
+
+    // ======================= 集成任务管理功能相关方法 =======================
+
+    /**
+     * 切换集成任务管理显示
+     */
+    toggleIntegratedTask() {
+      this.showIntegratedTask = !this.showIntegratedTask
+
+      if (this.showIntegratedTask) {
+        this.loadIntegratedTaskData()
+      }
+    },
+
+    /**
+     * 加载集成任务管理数据
+     */
+    loadIntegratedTaskData() {
+      // 预留给IntegratedTaskManagement组件的数据加载逻辑
+      dispatchLog.debug('加载集成任务管理数据')
+      // TODO: 实现数据加载逻辑
+    },
+
+    /**
+     * 处理任务更新
+     */
+    handleTaskUpdated(taskData) {
+      dispatchLog.debug('任务已更新:', taskData)
+      // 刷新待派工任务列表
+      this.loadScheduleTasks()
+    },
+
+    /**
+     * 处理人员更新
+     */
+    handlePersonnelUpdated(personnelData) {
+      dispatchLog.debug('人员已更新:', personnelData)
+      // 刷新人员相关数据
+      this.loadAvailablePersonnel(this.taskQueryParams.workcenterId)
+    },
+
+    /**
+     * 处理数据刷新请求
+     */
+    handleDataRefresh() {
+      dispatchLog.debug('执行全局数据刷新')
+      // 执行全局数据刷新
+      this.loadDefaultData()
+    },
+
+    /**
+     * 处理组件错误
+     */
+    handleErrorOccurred(error) {
+      dispatchLog.error('组件错误:', error)
+      this.$message.error('操作失败，请重试')
+    },
+
+    // ======================= Tab页相关方法 =======================
+
+    /**
+     * 处理Tab页切换 - 优化版本，避免不必要的数据加载
+     */
+    handleTabClick(tab, event) {
+      console.log('🔄 [Tab切换] 切换到:', tab.name)
+
+      // 如果切换到人员任务一体化管理Tab
+      if (tab.name === 'personnelManagement') {
+        // 确保iframe已初始化
+        if (!this.iframeUrl) {
+          console.log('🔧 [Tab切换] 初始化iframe URL')
+          this.initIframeUrl()
+        }
+
+        // 只有在有选中任务且该任务尚未发送给iframe时，才发送消息
+        if (this.selectedTask && this.lastSentTaskId !== this.selectedTask.taskId) {
+          console.log('📤 [Tab切换] 发送缓存的任务信息到iframe:', this.selectedTask.taskId)
+          this.$nextTick(() => {
+            this.sendTaskToIframe(this.selectedTask)
+          })
+        } else if (this.selectedTask) {
+          console.log('📋 [Tab切换] 任务信息已发送过，无需重复发送')
+        } else {
+          console.log('📝 [Tab切换] 当前无选中任务')
+        }
+      }
+
+      // 记录当前激活的Tab
+      this.activeTab = tab.name
+    },
+
+    // ======================= iframe相关方法 =======================
+
+    /**
+     * 初始化iframe URL
+     */
+    initIframeUrl() {
+      // 构造iframe的URL，指向独立的人员任务一体化管理页面
+      const baseUrl = window.location.origin
+      const iframePath = '/mes/dispatch/personnel-task-integrated'
+      this.iframeUrl = `${baseUrl}${iframePath}`
+
+      dispatchLog.debug('iframe URL初始化完成:', this.iframeUrl)
+    },
+
+    /**
+     * 设置iframe消息监听器
+     */
+    setupIframeMessageListener() {
+      window.addEventListener('message', this.handleIframeMessage)
+    },
+
+    /**
+     * 处理来自iframe的消息
+     */
+    handleIframeMessage(event) {
+      // 验证消息来源
+      if (event.origin !== window.location.origin) return
+
+      const { type, data, source } = event.data
+
+      // 只处理来自personnelTaskIntegrated的消息
+      if (source !== 'personnelTaskIntegrated') return
+
+      dispatchLog.debug('收到iframe消息:', { type, data })
+
+      switch (type) {
+        case 'TASK_UPDATED':
+          this.handleTaskUpdated(data)
+          break
+        case 'PERSONNEL_UPDATED':
+          this.handlePersonnelUpdated(data)
+          break
+        case 'DATA_REFRESH_COMPLETED':
+          dispatchLog.debug('iframe数据刷新完成')
+          break
+        case 'ERROR_OCCURRED':
+          this.handleErrorOccurred(data.error)
+          break
+      }
+    },
+
+    /**
+     * 向iframe发送消息
+     */
+    sendMessageToIframe(type, data) {
+      // console.log('📤 [父窗口] sendMessageToIframe - 开始发送消息')
+      // console.log('📤 [父窗口] 消息类型:', type)
+      // console.log('📤 [父窗口] 消息数据:', JSON.stringify(data, null, 2))
+
+      if (this.$refs.personnelTaskIframe) {
+        if (this.$refs.personnelTaskIframe.contentWindow) {
+          const message = {
+            type: type,
+            data: data
+          }
+
+          // console.log('📤 [父窗口] iframe引用存在，contentWindow可用')
+          // console.log('📤 [父窗口] 发送完整消息对象:', JSON.stringify(message, null, 2))
+          // console.log('📤 [父窗口] 目标域:', window.location.origin)
+
+          this.$refs.personnelTaskIframe.contentWindow.postMessage(message, window.location.origin)
+
+          // console.log('✅ [父窗口] postMessage调用完成')
+        } else {
+          // console.error('❌ [父窗口] iframe contentWindow不可用')
+        }
+      } else {
+        // console.error('❌ [父窗口] iframe引用不存在')
+        // console.log('❌ [父窗口] $refs.personnelTaskIframe:', this.$refs.personnelTaskIframe)
+      }
+    },
+
+    /**
+     * 处理iframe加载完成
+     */
+    handleIframeLoad() {
+      this.iframeLoading = false
+      console.log('✅ [iframe加载] iframe加载完成')
+
+      // 发送初始化数据并检查是否需要发送当前选中的任务
+      this.$nextTick(() => {
+        this.sendMessageToIframe('INITIAL_DATA', {
+          timestamp: new Date().getTime()
+        })
+
+        // iframe内部的组件会自动处理滚动条显示，无需父组件干预
+
+        // 如果当前在人员管理Tab且有选中的任务，发送给iframe
+        if (this.activeTab === 'personnelManagement' && this.selectedTask) {
+          console.log('📤 [iframe加载] iframe加载完成，发送当前选中任务:', this.selectedTask.taskId)
+          // 重置发送状态，确保任务被发送
+          this.lastSentTaskId = null
+          setTimeout(() => {
+            this.sendTaskToIframe(this.selectedTask)
+          }, 500) // 稍微延迟确保iframe完全准备好
+        }
+      })
+
+      dispatchLog.debug('iframe加载完成')
+    },
+
+    /**
+     * 刷新iframe - 智能刷新，保持当前任务上下文
+     */
+    refreshIframe() {
+      console.log('🔄 [iframe刷新] 开始刷新iframe数据')
+
+      // 优先使用消息传递方式刷新，保持当前任务状态
+      if (this.$refs.personnelTaskIframe && this.$refs.personnelTaskIframe.contentWindow) {
+        console.log('📡 [iframe刷新] 通过消息传递刷新数据，保持任务上下文')
+
+        this.sendMessageToIframe('REFRESH_DATA', {
+          timestamp: new Date().getTime(),
+          keepContext: true,
+          selectedTask: this.selectedTask // 确保当前任务上下文被保持
+        })
+
+        this.$message.success('数据刷新完成')
+      } else {
+        // 兜底方案：重新加载iframe，但会重新发送当前选中的任务
+        console.warn('⚠️ [iframe刷新] iframe通信失败，使用重新加载方式')
+        this.iframeLoading = true
+
+        if (this.$refs.personnelTaskIframe) {
+          this.$refs.personnelTaskIframe.src = this.iframeUrl + '?t=' + new Date().getTime()
+
+          // 重新加载后重置发送状态，以便重新发送当前任务
+          this.lastSentTaskId = null
+
+          // 等待iframe加载完成后发送当前任务
+          if (this.selectedTask) {
+            setTimeout(() => {
+              console.log('🔄 [iframe刷新] iframe重新加载完成，重新发送当前任务')
+              this.sendTaskToIframe(this.selectedTask)
+            }, 2000) // 等待2秒确保iframe完全加载
+          }
+        }
+
+        this.$message.warning('iframe已重新加载，正在恢复任务状态')
+      }
+
+      dispatchLog.debug('iframe刷新完成')
+    },
+
+    /**
+     * 切换全屏显示
+     */
+    toggleFullscreen() {
+      if (this.isFullscreen) {
+        // 退出全屏模式
+        this.isFullscreen = false
+        this.$message.success('已退出全屏模式')
+
+        // 延迟滚动到iframe区域，确保DOM更新完成
+        this.$nextTick(() => {
+          setTimeout(() => {
+            this.scrollToIframe()
+          }, 100)
+        })
+      } else {
+        // 进入全屏模式
+        this.isFullscreen = true
+        this.$message.success('已进入全屏模式')
+      }
+    },
+
+    /**
+     * 滚动到iframe区域
+     */
+    scrollToIframe() {
+      const iframeContainer = this.$el.querySelector('.iframe-container')
+      if (iframeContainer) {
+        // 使用smooth滚动效果
+        iframeContainer.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+          inline: 'nearest'
+        })
+
+        // 额外向上调整一些像素，确保iframe完全可见
+        setTimeout(() => {
+          const currentScrollTop = window.pageYOffset || document.documentElement.scrollTop
+          window.scrollTo({
+            top: Math.max(0, currentScrollTop - 60), // 向上偏移60px，确保有些边距
+            behavior: 'smooth'
+          })
+        }, 300)
+      }
     }
   }
 }
@@ -1225,34 +1660,499 @@ export default {
 
 <style lang="scss" scoped>
 .personnel-dispatch-container {
-  padding: 20px;
-  background-color: #f5f5f5;
-  min-height: calc(100vh - 84px);
-  
-  .main-content-area {
-    display: flex;
-    gap: 20px;
-    margin-top: 20px;
-    height: calc(100vh - 400px);
-    
-    .personnel-area {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-      background: #fff;
-      border-radius: 4px;
-      padding: 20px;
+  padding: 0;
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  min-height: calc(100vh - 60px);
+
+  // 美化的Tab样式
+  :deep(.custom-tabs) {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+    margin: 8px;
+    overflow: hidden;
+
+    .el-tabs__header {
+      margin: 0;
+      border-bottom: none;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      position: relative;
+
+      &::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background: linear-gradient(to right, transparent, rgba(255,255,255,0.3), transparent);
+      }
+
+      .el-tabs__nav-wrap {
+        padding: 16px 24px 12px;
+
+        .el-tabs__nav-scroll {
+          .el-tabs__nav {
+            border: none;
+
+            .el-tabs__item {
+              height: auto;
+              line-height: 1.4;
+              padding: 12px 20px;
+              font-size: 14px;
+              margin-right: 8px;
+              border: none;
+              border-radius: 8px 8px 0 0;
+              background: rgba(255, 255, 255, 0.1);
+              color: rgba(255, 255, 255, 0.8);
+              transition: all 0.3s ease;
+              position: relative;
+              backdrop-filter: blur(5px);
+
+              &:hover {
+                background: rgba(255, 255, 255, 0.2);
+                color: #fff;
+                transform: translateY(-2px);
+              }
+
+              &.is-active {
+                background: #fff;
+                color: #667eea;
+                font-weight: 600;
+                transform: translateY(-2px);
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+
+                &::after {
+                  content: '';
+                  position: absolute;
+                  bottom: -1px;
+                  left: 0;
+                  right: 0;
+                  height: 2px;
+                  background: linear-gradient(to right, #667eea, #764ba2);
+                }
+              }
+
+              // Tab标签内容样式
+              .tab-label {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                position: relative;
+
+                .tab-icon {
+                  font-size: 16px;
+                  transition: transform 0.3s ease;
+                }
+
+                .tab-text {
+                  white-space: nowrap;
+                }
+
+                .task-count-badge {
+                  :deep(.el-badge__content) {
+                    background: #f56c6c;
+                    border: 2px solid #fff;
+                    animation: pulse 2s infinite;
+                  }
+                }
+
+                .el-tag {
+                  margin-left: 8px;
+                  animation: slideIn 0.5s ease;
+                }
+              }
+
+              &.is-active .tab-icon {
+                transform: rotate(360deg);
+              }
+            }
+          }
+        }
+      }
     }
-    
-    .work-ticket-area {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
+
+    .el-tabs__content {
+      padding: 0;
       background: #fff;
-      border-radius: 4px;
-      padding: 20px;
+
+      .el-tab-pane {
+        padding: 0;
+        margin: 0;
+      }
+    }
+  }
+
+  // Tab内容区域样式
+  .tab-content {
+    padding: 20px;
+
+    .query-section {
+      margin-bottom: 20px;
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+
+    .task-list-section {
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+  }
+
+  // 人员任务一体化管理区域美化
+  .personnel-task-integrated-area {
+    margin-top: 0; // 完全消除上边距
+    min-height: 85vh; // 增加最小高度以利用更多空间
+    height: auto;
+    background: white;
+    border-radius: 2px; // 减小圆角
+    overflow: visible; // 修改为visible，允许iframe内部滚动条显示
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); // 减弱阴影
+
+    .iframe-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 8px 16px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      box-shadow: 0 1px 4px rgba(102, 126, 234, 0.2);
+      min-height: 48px;
+
+      .header-left {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+
+        .header-title {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-shrink: 0;
+
+          .header-icon {
+            font-size: 16px;
+            color: #fff;
+          }
+
+          h3 {
+            margin: 0;
+            color: white;
+            font-size: 14px;
+            font-weight: 600;
+          }
+        }
+
+        .selected-task-info {
+          flex: 1;
+          max-width: 400px;
+
+          .task-info-card {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 6px 12px;
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 4px;
+            backdrop-filter: blur(10px);
+
+            .task-tag {
+              flex-shrink: 0;
+              font-size: 11px;
+              height: 20px;
+              line-height: 18px;
+
+              i {
+                margin-right: 2px;
+                font-size: 10px;
+              }
+            }
+
+            .task-detail {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              font-size: 12px;
+              min-width: 0;
+
+              .task-name {
+                font-weight: 500;
+                color: white;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                max-width: 120px;
+              }
+
+              .task-workorder {
+                color: rgba(255, 255, 255, 0.8);
+                white-space: nowrap;
+                flex-shrink: 0;
+              }
+            }
+          }
+        }
+
+        .no-task-selected {
+          .empty-state {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+
+            .empty-icon {
+              font-size: 14px;
+              color: rgba(255, 255, 255, 0.7);
+            }
+
+            .empty-tag {
+              background: rgba(255, 255, 255, 0.1);
+              border-color: rgba(255, 255, 255, 0.2);
+              color: rgba(255, 255, 255, 0.9);
+              font-size: 11px;
+              height: 20px;
+              line-height: 18px;
+            }
+          }
+        }
+      }
+
+      .iframe-actions {
+        display: flex;
+        gap: 6px;
+        flex-shrink: 0;
+
+        .action-btn {
+          border: 1px solid rgba(255, 255, 255, 0.3);
+          background: rgba(255, 255, 255, 0.1);
+          color: white;
+          padding: 4px 8px;
+          font-size: 12px;
+          height: 28px;
+
+          &:hover {
+            background: rgba(255, 255, 255, 0.2);
+            border-color: rgba(255, 255, 255, 0.5);
+            transform: translateY(-1px);
+          }
+
+          &.el-button--primary {
+            background: rgba(64, 158, 255, 0.8);
+            border-color: rgba(64, 158, 255, 0.9);
+
+            &:hover {
+              background: rgba(64, 158, 255, 1);
+            }
+          }
+
+          &.el-button--success {
+            background: rgba(103, 194, 58, 0.8);
+            border-color: rgba(103, 194, 58, 0.9);
+
+            &:hover {
+              background: rgba(103, 194, 58, 1);
+            }
+          }
+
+          &.el-button--warning {
+            background: rgba(230, 162, 60, 0.8);
+            border-color: rgba(230, 162, 60, 0.9);
+
+            &:hover {
+              background: rgba(230, 162, 60, 1);
+            }
+          }
+
+          i {
+            font-size: 12px;
+          }
+        }
+      }
+    }
+
+    .iframe-container {
+      position: relative;
+      min-height: 82vh; // 增加iframe最小高度
+      height: auto;
+      width: 100%;
+      overflow: visible; // 确保iframe内部的滚动条可以显示
+
+      .personnel-task-iframe {
+        width: 100%;
+        min-height: 82vh; // 增加iframe最小高度
+        height: auto;
+        border: none;
+        background: #f5f5f5;
+        transition: opacity 0.3s ease;
+      }
+    }
+
+    // 全屏模式：整个personnel-task-integrated-area全屏
+    &.fullscreen {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 2000;
+      background: white;
+      margin: 0;
+
+      .iframe-container {
+        height: calc(100vh - 50px); // 减去header高度
+
+        .personnel-task-iframe {
+          height: calc(100vh - 50px);
+        }
+
+        .iframe-loading {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 15px;
+          color: #909399;
+          font-size: 14px;
+
+          i {
+            font-size: 32px;
+            animation: rotate 2s linear infinite;
+          }
+
+          @keyframes rotate {
+            from {
+              transform: rotate(0deg);
+            }
+            to {
+              transform: rotate(360deg);
+            }
+          }
+        }
+      }
+    }
+
+    .iframe-container {
+      .iframe-loading {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 15px;
+        color: #909399;
+        font-size: 14px;
+
+        i {
+          font-size: 32px;
+          animation: rotate 2s linear infinite;
+        }
+
+        @keyframes rotate {
+          from {
+            transform: rotate(0deg);
+          }
+          to {
+            transform: rotate(360deg);
+          }
+        }
+      }
+    }
+  }
+
+  // 动画效果
+  @keyframes pulse {
+    0% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.05);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  @keyframes slideIn {
+    0% {
+      opacity: 0;
+      transform: translateX(20px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes fadeInUp {
+    0% {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  // iframe容器美化
+  .iframe-container {
+    .personnel-task-iframe {
+      border-radius: 0 0 8px 8px;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.06);
+    }
+  }
+
+  // 响应式设计
+  @media (max-width: 768px) {
+    :deep(.custom-tabs) {
+      margin: 4px;
+
+      .el-tabs__header {
+        .el-tabs__nav-wrap {
+          padding: 12px 16px 8px;
+
+          .el-tabs__item {
+            padding: 8px 12px;
+            font-size: 12px;
+            margin-right: 4px;
+
+            .tab-label {
+              .tab-text {
+                display: none;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    .personnel-task-integrated-area {
+      .iframe-header {
+        padding: 12px 16px;
+        flex-direction: column;
+        gap: 12px;
+
+        .header-left {
+          width: 100%;
+        }
+
+        .iframe-actions {
+          flex-direction: row;
+          width: 100%;
+          justify-content: center;
+        }
+      }
+    }
+
+    .tab-content {
+      padding: 12px;
     }
   }
 }
@@ -1392,27 +2292,102 @@ export default {
   font-size: 12px;
 }
 
-// 响应式设计
-@media (max-width: 1400px) {
-  .personnel-dispatch-container {
-    .main-content-area {
-      flex-direction: column;
-      height: auto;
-      
-      .personnel-area,
-      .work-ticket-area {
-        flex: none;
-        min-height: 400px;
-      }
+// 全局优化，移除各种组件的多余间距
+:deep(.el-card) {
+  margin: 0 !important;
+
+  .el-card__header {
+    padding: 8px 12px !important; // 减少卡片头部内边距
+    border-bottom: 1px solid #ebeef5;
+  }
+
+  .el-card__body {
+    padding: 5px !important; // 减少卡片内容区域内边距
+  }
+}
+
+:deep(.el-form) {
+  margin-bottom: 3px !important; // 减少表单底部间距
+
+  .el-form-item {
+    margin-bottom: 6px !important; // 减少表单项间距
+
+    .el-form-item__label {
+      padding: 0 8px 0 0 !important; // 减少标签右边距
+      line-height: 28px !important; // 调整行高
+    }
+
+    .el-form-item__content {
+      line-height: 28px !important; // 调整行高
     }
   }
-  
+}
+
+:deep(.el-table) {
+  margin: 0 !important;
+
+  th, td {
+    padding: 6px 8px !important; // 减少表格单元格内边距
+  }
+
+  .el-table__header {
+    th {
+      padding: 4px 8px !important; // 减少表头内边距
+    }
+  }
+}
+
+:deep(.el-pagination) {
+  padding: 5px 0 !important; // 减少分页器内边距
+  margin: 0 !important;
+}
+
+:deep(.el-button) {
+  padding: 5px 10px !important; // 减少按钮内边距
+  font-size: 12px !important; // 减小按钮字体
+
+  &.el-button--small {
+    padding: 3px 8px !important; // 小按钮更紧凑
+    font-size: 11px !important;
+  }
+}
+
+// 响应式设计
+@media (min-width: 1400px) {
+  .personnel-dispatch-container {
+    .personnel-task-integrated-area {
+      min-height: 90vh; // 大屏幕下使用更多空间
+    }
+  }
+}
+
+@media (max-width: 1400px) {
+  .personnel-dispatch-container {
+    .personnel-task-integrated-area {
+      padding: 15px;
+      min-height: 75vh;
+    }
+  }
+
   .schedule-detail-content {
     .personnel-info-section {
       .info-grid {
         grid-template-columns: 1fr;
         gap: 10px;
       }
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .personnel-dispatch-container {
+    padding: 10px;
+
+    .personnel-task-integrated-area {
+      margin-top: 10px;
+      padding: 15px;
+      min-height: 70vh;
+      border-radius: 2px;
     }
   }
 }

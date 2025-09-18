@@ -679,3 +679,78 @@ export function getSimpleTaskRelatedData(taskId) {
     method: 'get'
   })
 }
+
+// ======================= 派工确认相关接口 =======================
+
+/**
+ * 派工确认接口
+ * @param {Object} confirmData 派工确认数据
+ */
+export function confirmDispatch(confirmData) {
+  return request({
+    url: '/mes/dispatch/work-ticket/confirm-dispatch',
+    method: 'post',
+    data: confirmData
+  })
+}
+
+/**
+ * 批量派工确认接口
+ * @param {Object} batchConfirmData 批量派工确认数据
+ */
+export function batchConfirmDispatch(batchConfirmData) {
+  return request({
+    url: '/mes/dispatch/work-ticket/batch-confirm-dispatch',
+    method: 'post',
+    data: batchConfirmData
+  })
+}
+
+// ======================= 工作报工相关接口 =======================
+
+/**
+ * 工作报工接口
+ * @param {Object} reportData 报工数据
+ */
+export function workReport(reportData) {
+  return request({
+    url: '/mes/dispatch/work-ticket/work-report',
+    method: 'post',
+    data: reportData
+  })
+}
+
+/**
+ * 批量工作报工接口
+ * @param {Array} reportRequests 批量报工数据
+ */
+export function batchWorkReport(reportRequests) {
+  return request({
+    url: '/mes/dispatch/work-ticket/batch-work-report',
+    method: 'post',
+    data: reportRequests
+  })
+}
+
+/**
+ * 增强版批量工作报工接口
+ * @param {Object} batchRequest 批量报工请求对象
+ */
+export function enhancedBatchWorkReport(batchRequest) {
+  return request({
+    url: '/mes/dispatch/work-ticket/enhanced-batch-work-report',
+    method: 'post',
+    data: batchRequest
+  })
+}
+
+/**
+ * 获取工作报工历史
+ * @param {number} ticketId 工票ID
+ */
+export function getWorkReportHistory(ticketId) {
+  return request({
+    url: `/mes/dispatch/work-ticket/${ticketId}/report-history`,
+    method: 'get'
+  })
+}

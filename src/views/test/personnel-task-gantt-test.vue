@@ -71,39 +71,71 @@ export default {
   
   methods: {
     showGanttWithMockData() {
-      // 使用模拟数据
+      // 使用数据库真实数据，工单号MO202508090003的派工信息
       this.ganttTaskData = [
         {
-          dispatchId: 1,
-          dispatchCode: 'DISPATCH001',
+          dispatchId: 89,
+          dispatchCode: 'DIS202509131639',
           personnelId: 100,
-          personnelName: '张三',
-          teamName: '车床1组',
-          phoneNumber: '15106382231',
-          workorderCode: 'WO202501001',
-          workorderName: '轴承加工工单',
-          processName: '车削',
-          planStartTime: '2025-01-08 08:00:00',
-          planEndTime: '2025-01-08 12:00:00',
-          planQuantity: 100,
-          dispatchStatus: 'IN_PROGRESS',
+          personnelName: '测试员',
+          teamName: '生产一组',
+          phoneNumber: '',
+          workorderCode: 'MO202508090003',
+          workorderName: '11111111',
+          processName: '生产加工',
+          planStartTime: '2025-09-13 20:00:00',
+          planEndTime: '2025-09-14 08:00:00',
+          planQuantity: 2.0,
+          dispatchStatus: 'DISPATCHED',
           urgentFlag: 'N'
         },
         {
-          dispatchId: 2,
-          dispatchCode: 'DISPATCH002',
+          dispatchId: 90,
+          dispatchCode: 'DIS202509135079',
+          personnelId: 105,
+          personnelName: 'xhran',
+          teamName: '生产二组',
+          phoneNumber: '',
+          workorderCode: 'MO202508090003',
+          workorderName: '11111111',
+          processName: '生产加工',
+          planStartTime: '2025-09-13 20:00:00',
+          planEndTime: '2025-09-14 09:00:00',
+          planQuantity: 2.0,
+          dispatchStatus: 'DISPATCHED',
+          urgentFlag: 'N'
+        },
+        {
+          dispatchId: 91,
+          dispatchCode: 'DIS202509157246',
           personnelId: 100,
-          personnelName: '张三',
-          teamName: '车床1组',
-          phoneNumber: '15106382231',
-          workorderCode: 'WO202501002',
-          workorderName: '齿轮加工工单',
-          processName: '铣削',
-          planStartTime: '2025-01-08 13:00:00',
-          planEndTime: '2025-01-08 17:00:00',
-          planQuantity: 50,
-          dispatchStatus: 'PENDING',
-          urgentFlag: 'Y'
+          personnelName: '测试员',
+          teamName: '生产一组',
+          phoneNumber: '',
+          workorderCode: 'MO202508090003',
+          workorderName: '11111111',
+          processName: '质检验收',
+          planStartTime: '2025-09-15 11:00:00',
+          planEndTime: '2025-09-16 08:00:00',
+          planQuantity: 1.0,
+          dispatchStatus: 'TICKET_GENERATED',
+          urgentFlag: 'N'
+        },
+        {
+          dispatchId: 95,
+          dispatchCode: 'DIS202509151020',
+          personnelId: 100,
+          personnelName: '测试员',
+          teamName: '生产一组',
+          phoneNumber: '',
+          workorderCode: 'MO202508090003',
+          workorderName: '11111111',
+          processName: '包装入库',
+          planStartTime: '2025-09-15 19:06:00',
+          planEndTime: '2025-09-16 08:00:00',
+          planQuantity: 2.0,
+          dispatchStatus: 'TICKET_GENERATED',
+          urgentFlag: 'N'
         },
         {
           dispatchId: 3,
@@ -140,17 +172,33 @@ export default {
         {
           dispatchId: 5,
           dispatchCode: 'DISPATCH005',
-          personnelId: 101,
-          personnelName: '李四',
-          teamName: '钳工2组',
-          phoneNumber: '13912345678',
-          workorderCode: 'WO202501005',
-          workorderName: '精密装配工单',
-          processName: '精密装配',
-          planStartTime: '2025-01-09 08:00:00',
-          planEndTime: '2025-01-09 11:00:00',
-          planQuantity: 15,
+          personnelId: 103,
+          personnelName: '赵六',
+          teamName: '装配组',
+          phoneNumber: '13712345678',
+          workorderCode: 'MO202508090003i',
+          workorderName: '特殊精密加工工单',
+          processName: '最终装配',
+          planStartTime: '2025-01-09 14:00:00',
+          planEndTime: '2025-01-09 18:00:00',
+          planQuantity: 150,
           dispatchStatus: 'PENDING',
+          urgentFlag: 'Y'
+        },
+        {
+          dispatchId: 6,
+          dispatchCode: 'DISPATCH006',
+          personnelId: 104,
+          personnelName: '孙七',
+          teamName: '包装组',
+          phoneNumber: '13612345670',
+          workorderCode: 'MO202508090003i',
+          workorderName: '特殊精密加工工单',
+          processName: '包装入库',
+          planStartTime: '2025-01-10 08:00:00',
+          planEndTime: '2025-01-10 10:00:00',
+          planQuantity: 150,
+          dispatchStatus: 'ISSUED',
           urgentFlag: 'N'
         }
       ]
@@ -159,28 +207,60 @@ export default {
     },
     
     addMoreTasks() {
-      // 添加更多任务数据
+      // 添加更多MO202508090003i工单的延续任务数据，测试横向滚动
       const newTasks = [
         {
           dispatchId: Date.now(),
           dispatchCode: `DISPATCH${Date.now()}`,
-          personnelId: 103,
-          personnelName: '赵六',
-          teamName: '铣床4组',
-          phoneNumber: '13812345678',
-          workorderCode: `WO${Date.now()}`,
-          workorderName: '新增测试工单',
-          processName: '铣削加工',
-          planStartTime: '2025-01-09 14:00:00',
-          planEndTime: '2025-01-09 18:00:00',
-          planQuantity: 80,
+          personnelId: 105,
+          personnelName: '周八',
+          teamName: '抛光组',
+          phoneNumber: '13712345679',
+          workorderCode: 'MO202508090003i',
+          workorderName: '特殊精密加工工单',
+          processName: '表面抛光',
+          planStartTime: '2025-01-10 14:00:00',
+          planEndTime: '2025-01-10 18:00:00',
+          planQuantity: 150,
+          dispatchStatus: 'PENDING',
+          urgentFlag: 'Y'
+        },
+        {
+          dispatchId: Date.now() + 1,
+          dispatchCode: `DISPATCH${Date.now() + 1}`,
+          personnelId: 106,
+          personnelName: '吴九',
+          teamName: '喷涂组',
+          phoneNumber: '13812345680',
+          workorderCode: 'MO202508090003i',
+          workorderName: '特殊精密加工工单',
+          processName: '防护喷涂',
+          planStartTime: '2025-01-11 08:00:00',
+          planEndTime: '2025-01-11 16:00:00',
+          planQuantity: 150,
+          dispatchStatus: 'PENDING',
+          urgentFlag: 'N'
+        },
+        {
+          dispatchId: Date.now() + 2,
+          dispatchCode: `DISPATCH${Date.now() + 2}`,
+          personnelId: 107,
+          personnelName: '郑十',
+          teamName: '终检组',
+          phoneNumber: '13912345681',
+          workorderCode: 'MO202508090003i',
+          workorderName: '特殊精密加工工单',
+          processName: '最终检验',
+          planStartTime: '2025-01-12 08:00:00',
+          planEndTime: '2025-01-12 12:00:00',
+          planQuantity: 150,
           dispatchStatus: 'PENDING',
           urgentFlag: 'Y'
         }
       ]
-      
+
       this.ganttTaskData = [...this.ganttTaskData, ...newTasks]
-      this.$message.success('已添加新任务')
+      this.$message.success(`已添加${newTasks.length}个新任务`)
     },
     
     clearData() {

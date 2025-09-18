@@ -46,11 +46,12 @@
         <div class="wrapper">
           <div class="container">
             <PersonnelGanttChart 
-              class="left-container" 
-              ref="personnelGantt" 
+              class="left-container"
+              ref="personnelGantt"
               :tasks="ganttTasks"
               :loading="false"
               @dispatch-task="handleGanttDispatch"
+              @task-select="handleGanttTaskSelect"
             />
           </div>
         </div>
@@ -147,7 +148,6 @@
                     // 调试日志已移除
                     // 调试日志已移除
                     // 调试日志已移除
-                    console.log('按钮是否禁用:', !canDispatch(task));
                     handleDispatch(task);
                   }"
                   :disabled="!canDispatch(task)"
@@ -165,6 +165,34 @@
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- 底部统计信息 -->
+    <div class="task-statistics" v-if="tasks.length > 0">
+      <div class="stat-item">
+        <span class="stat-label">总任务:</span>
+        <span class="stat-value">{{ tasks.length }}</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">待排产:</span>
+        <span class="stat-value stat-pending">{{ getStatusCount('PENDING') }}</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">已排产:</span>
+        <span class="stat-value stat-scheduled">{{ getStatusCount('SCHEDULED') }}</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">已派工:</span>
+        <span class="stat-value stat-dispatched">{{ getStatusCount('DISPATCHED') }}</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">已完成:</span>
+        <span class="stat-value stat-completed">{{ getStatusCount('COMPLETED') }}</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">已选择:</span>
+        <span class="stat-value stat-selected">{{ selectedTaskIds.length }}</span>
       </div>
     </div>
   </el-card>
@@ -328,8 +356,21 @@ export default {
      * 处理任务点击
      */
     handleTaskClick(task) {
+      // console.log('🎯 [任务列表] handleTaskClick - 任务被点击')
+      // console.log('🎯 [任务列表] 任务完整数据:', JSON.stringify(task, null, 2))
+      // console.log('🎯 [任务列表] 关键字段检查:')
+      // console.log('  - taskId:', task.taskId)
+      // console.log('  - taskCode:', task.taskCode)
+      // console.log('  - taskName:', task.taskName)
+      // console.log('  - workorderCode:', task.workorderCode)
+      // console.log('  - itemCode:', task.itemCode)
+      // console.log('  - itemName:', task.itemName)
+      // console.log('  - processName:', task.processName)
+
       this.selectedTaskId = task.taskId
       this.$emit('task-select', task)
+
+      // console.log('✅ [任务列表] task-select事件已发送到父组件')
     },
     
     /**
@@ -395,7 +436,6 @@ export default {
       }
       
       // 调试日志已移除
-      console.log('发送的任务数据:', JSON.stringify(task, null, 2))
       this.$emit('dispatch', task)
       // 调试日志已移除
       // 调试日志已移除
@@ -442,16 +482,45 @@ export default {
         this.$emit('dispatch', task)
         // 调试日志已移除
       } else {
-        console.error('未找到任务数据！')
-        // 调试日志已移除
-        // 调试日志已移除
-        console.log('- 当前tasks列表中的所有taskId:', this.tasks.map(t => ({ taskId: t.taskId, taskName: t.taskName })))
+        // console.error('未找到任务数据！')
         this.$modal.msgWarning('未找到任务数据')
       }
-      
+
       // 调试日志已移除
     },
-    
+
+    /**
+     * 处理甘特图中的任务选中
+     */
+    handleGanttTaskSelect(taskData) {
+      // console.log('🎯 [甘特图] handleGanttTaskSelect - 甘特图任务被选中')
+      // console.log('🎯 [甘特图] 接收到的taskData:', JSON.stringify(taskData, null, 2))
+
+      // 根据任务ID找到完整的任务数据
+      const task = this.tasks.find(t => t.taskId.toString() === taskData.taskId.toString())
+      // console.log('🎯 [甘特图] 在tasks数组中查找结果:', task ? '找到' : '未找到')
+
+      if (task) {
+        // console.log('🎯 [甘特图] 找到的完整任务数据:', JSON.stringify(task, null, 2))
+        // console.log('🎯 [甘特图] 关键字段检查:')
+        // console.log('  - taskId:', task.taskId)
+        // console.log('  - taskCode:', task.taskCode)
+        // console.log('  - taskName:', task.taskName)
+        // console.log('  - workorderCode:', task.workorderCode)
+
+        // 设置选中状态
+        this.selectedTaskId = task.taskId
+
+        // console.log('✅ [甘特图] 发送任务选中事件到父组件:', task.taskCode)
+        // 发送任务选中事件到父组件
+        this.$emit('task-select', task)
+      } else {
+        // console.error('❌ [甘特图] 未找到对应的任务数据！')
+        // console.error('❌ [甘特图] 查找条件 - taskId:', taskData.taskId)
+        // console.error('❌ [甘特图] 可用tasks:', this.tasks.map(t => ({ taskId: t.taskId, taskCode: t.taskCode })))
+      }
+    },
+
     /**
      * 更新甘特图数据 - 与生产排产完全一致的逻辑
      */
@@ -529,7 +598,7 @@ export default {
           }
           
           ganttData.data.push({
-            id: task.taskId,
+            id: String(task.taskId),
             text: taskText,
             parent: workorderId,
             start_date: this.formatDateForGantt(task.expectStartTime),
@@ -617,6 +686,15 @@ export default {
       if (task.scheduleStatus === 'DISPATCHED') return 0.5
       if (task.scheduleStatus === 'SCHEDULED') return 0.2
       return 0
+    },
+
+    /**
+     * 获取指定状态的任务数量
+     */
+    getStatusCount(status) {
+      return this.tasks.filter(task =>
+        task.scheduleStatus === status || task.status === status
+      ).length
     }
   }
 }
@@ -625,6 +703,55 @@ export default {
 <style lang="scss" scoped>
 .schedule-task-card {
   margin-bottom: 20px;
+
+  .task-statistics {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    padding: 12px 20px;
+    background-color: #f8f9fa;
+    border-top: 1px solid #e6ebf5;
+    border-radius: 0 0 4px 4px;
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+
+      .stat-label {
+        font-size: 12px;
+        color: #909399;
+        font-weight: normal;
+      }
+
+      .stat-value {
+        font-size: 16px;
+        font-weight: 600;
+        color: #303133;
+
+        &.stat-pending {
+          color: #e6a23c;
+        }
+
+        &.stat-scheduled {
+          color: #409eff;
+        }
+
+        &.stat-dispatched {
+          color: #67c23a;
+        }
+
+        &.stat-completed {
+          color: #909399;
+        }
+
+        &.stat-selected {
+          color: #f56c6c;
+        }
+      }
+    }
+  }
   
   .card-header {
     display: flex;
@@ -640,6 +767,7 @@ export default {
   
   .gantt-view-container {
     min-height: 400px;
+    height: auto;
     
     .gantt-task-selector {
       margin-bottom: 15px;
@@ -661,21 +789,29 @@ export default {
     }
     
     .gantt-container {
-      height: 400px;
+      min-height: 400px;  /* 最小高度保证 */
+      height: auto;       /* 自动高度 */
       border: 1px solid #e6ebf5;
       border-radius: 4px;
-      
+      overflow-y: auto; /* 垂直滚动条 */
+      overflow-x: hidden; /* 隐藏水平滚动条，由甘特图内部处理 */
+
       .wrapper {
-        height: 100%;
-        
+        height: auto;
+        min-height: 400px;
+
         .container {
-          height: 100%;
+          height: auto;
           width: 100%;
-          
+          display: flex;
+          flex-direction: column;
+
           .left-container {
-            overflow: hidden;
+            flex: 1;
+            overflow: hidden; /* 由甘特图组件内部处理滚动 */
             position: relative;
-            height: 100%;
+            min-height: 350px;
+            height: auto;
           }
         }
       }

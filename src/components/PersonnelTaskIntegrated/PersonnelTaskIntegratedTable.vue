@@ -130,6 +130,11 @@ export default {
     externalData: {
       type: Object,
       default: () => ({})
+    },
+    // 任务编号，用于加载特定任务的数据
+    taskCode: {
+      type: String,
+      default: ''
     }
   },
   
@@ -191,6 +196,18 @@ export default {
   
   methods: {
     /**
+     * 发送状态消息到父组件
+     */
+    emitStatusMessage(text, type = 'info', autoRemoveDelay = 5000) {
+      this.$emit('status-message', {
+        text: text,
+        type: type,
+        timestamp: new Date(),
+        autoRemove: autoRemoveDelay > 0
+      })
+    },
+
+    /**
      * 高性能数据初始化方法
      */
     async initData() {
@@ -198,7 +215,7 @@ export default {
       if (this.loading) {
         return
       }
-      
+
       this.loading = true
       try {
         // 并行加载数据以提升性能
@@ -206,15 +223,15 @@ export default {
           this.loadPersonnelData(),
           this.loadTasksData()
         ])
-        
+
         // 使用nextTick确保DOM更新后再初始化时间轴
         this.$nextTick(() => {
           this.initTimeColumns()
         })
-        
+
       } catch (error) {
-        console.error('数据加载失败:', error)
-        this.$message.error('数据加载失败')
+        // console.error('数据加载失败:', error)
+        this.emitStatusMessage('数据加载失败：' + error.message, 'error')
       } finally {
         this.loading = false
       }
@@ -235,13 +252,13 @@ export default {
             personnelName: personnel.personnelName,
             phoneNumber: personnel.phoneNumber
           }))
-          console.log('已加载真实人员数据:', this.personnelList)
+          // console.log('已加载真实人员数据:', this.personnelList)
         } else {
-          console.error('获取人员数据失败:', response.msg)
+          // console.error('获取人员数据失败:', response.msg)
           this.personnelList = []
         }
       } catch (error) {
-        console.error('加载人员数据异常:', error)
+        // console.error('加载人员数据异常:', error)
         this.personnelList = []
       }
     },
@@ -279,7 +296,11 @@ export default {
         }
         
         // 使用真实的工票接口获取数据
-        const response = await getWorkTicketsByTaskCode('TASK20250007')  // 使用固定任务ID
+        if (!this.taskCode) {
+          // console.warn('PersonnelTaskIntegratedTable: 未提供taskCode，跳过数据加载')
+          return
+        }
+        const response = await getWorkTicketsByTaskCode(this.taskCode)
         if (response.code === 200 && response.data) {
           this.tasksList = response.data.map(task => ({
             taskId: task.taskId,
@@ -302,16 +323,16 @@ export default {
             personnelName: task.personnelName,
             status: task.dispatchStatus || task.ticketStatus
           }))
-          console.log('已加载真实任务数据:', this.tasksList)
+          // console.log('已加载真实任务数据:', this.tasksList)
         } else {
-          console.error('获取任务数据失败:', response.msg)
+          // console.error('获取任务数据失败:', response.msg)
           this.tasksList = []
         }
-        
+
         // 初始化详情列表
         this.taskDetailsList = [...this.tasksList]
       } catch (error) {
-        console.error('加载任务数据异常:', error)
+        // console.error('加载任务数据异常:', error)
         this.tasksList = []
         this.taskDetailsList = []
       }
@@ -763,15 +784,15 @@ export default {
      * 任务点击事件
      */
     handleTaskClick(task) {
-      console.log('任务点击:', task)
+      // console.log('任务点击:', task)
       this.$emit('task-clicked', task)
     },
-    
+
     /**
      * 任务双击事件
      */
     handleTaskDoubleClick(task) {
-      console.log('任务双击:', task)
+      // console.log('任务双击:', task)
       this.$emit('task-double-clicked', task)
     },
     
@@ -812,34 +833,34 @@ export default {
      */
     async refreshData() {
       await this.initData()
-      this.$message.success('数据已刷新')
+      this.emitStatusMessage('数据已刷新', 'success')
     },
     
     /**
      * 任务操作方法
      */
     editTask(task) {
-      console.log('修改任务:', task)
+      // console.log('修改任务:', task)
       this.$emit('edit-task', task)
     },
-    
+
     deleteTask(task) {
-      console.log('删除任务:', task)
+      // console.log('删除任务:', task)
       this.$emit('delete-task', task)
     },
-    
+
     issueTask(task) {
-      console.log('发放任务:', task)
+      // console.log('发放任务:', task)
       this.$emit('issue-task', task)
     },
-    
+
     recoverTask(task) {
-      console.log('回收任务:', task)
+      // console.log('回收任务:', task)
       this.$emit('recover-task', task)
     },
-    
+
     reportWork(task) {
-      console.log('报工任务:', task)
+      // console.log('报工任务:', task)
       this.$emit('report-work', task)
     },
     

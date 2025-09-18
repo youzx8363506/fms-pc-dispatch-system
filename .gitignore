@@ -61,3 +61,21 @@ coverage/
 # 临时文件
 temp/
 tmp/
+
+# Claude相关文件
+.claude/
+
+# 脚本文件
+*.bat
+*.ps1
+
+# 备份和历史文件
+backups/
+subgitagent/
+
+# 测试和文档文件
+test_script_functionality.txt
+DISPATCH_OPTIMIZATION_REPORT.md
+
+# Git相关文件（保留.gitignore）
+.git/

@@ -4,6 +4,21 @@
     <div v-if="isFullScreen" class="fullscreen-toolbar">
       <div class="toolbar-left">
         <h3>人员任务甘特图 - 全屏模式</h3>
+
+        <!-- 全屏模式下的状态信息显示区域 -->
+        <div class="fullscreen-status-area">
+          <div v-if="statusMessages.length > 0" class="status-messages-fullscreen">
+            <div
+              v-for="(message, index) in statusMessages.slice(-2)"
+              :key="message.id"
+              :class="['status-message-mini', `status-${message.type}`]"
+            >
+              <i :class="getStatusIcon(message.type)"></i>
+              <span class="message-text">{{ message.text }}</span>
+              <span class="message-time">{{ formatTime(message.timestamp) }}</span>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="toolbar-right">
         <el-button-group>
@@ -36,134 +51,177 @@
       </div>
     </div>
     
-    <!-- 正常模式下的头部 -->
-    <div v-if="!isFullScreen" class="gantt-header">
-      <h3>人员任务甘特图</h3>
-      <div class="gantt-controls">
-        <el-button-group>
-          <el-button 
-            size="small"
-            :type="viewMode === 'day' ? 'primary' : ''" 
-            @click="setViewMode('day')">
-            日视图
+    <!-- 超紧凑的控制栏 -->
+    <div v-if="!isFullScreen" class="gantt-compact-toolbar">
+      <div class="toolbar-content">
+        <!-- 左侧：标题和快捷统计 -->
+        <div class="toolbar-left">
+          <i class="el-icon-s-grid"></i>
+          <span class="toolbar-title">甘特图</span>
+          <span class="quick-stats">{{ taskStatistics.totalTasks }}任务</span>
+          <span class="quick-stats progress" v-if="taskStatistics.inProgressTasks > 0">
+            {{ taskStatistics.inProgressTasks }}进行中
+          </span>
+        </div>
+
+        <!-- 中间：主要控制按钮 -->
+        <div class="toolbar-center" v-if="!isIntegratedCollapsed">
+          <el-button-group class="view-controls">
+            <el-button size="mini" :type="viewMode === 'day' ? 'primary' : ''" @click="setViewMode('day')">日</el-button>
+            <el-button size="mini" :type="viewMode === 'week' ? 'primary' : ''" @click="setViewMode('week')">周</el-button>
+            <el-button size="mini" :type="viewMode === 'month' ? 'primary' : ''" @click="setViewMode('month')">月</el-button>
+          </el-button-group>
+
+          <el-button-group class="display-controls">
+            <el-button size="mini" :type="displayMode === 'merged' ? 'primary' : ''" @click="setDisplayMode('merged')" icon="el-icon-connection"></el-button>
+            <el-button size="mini" :type="displayMode === 'detailed' ? 'primary' : ''" @click="setDisplayMode('detailed')" icon="el-icon-menu"></el-button>
+          </el-button-group>
+
+          <el-button size="mini" type="info" icon="el-icon-full-screen" @click="enterFullScreen"></el-button>
+        </div>
+
+        <!-- 右侧：统计和收起按钮 -->
+        <div class="toolbar-right">
+          <span class="compact-stat" v-if="!isIntegratedCollapsed && taskStatistics.completedTasks > 0">
+            完成{{ taskStatistics.completedTasks }}
+          </span>
+          <span class="compact-stat workload" v-if="!isIntegratedCollapsed && taskStatistics.workloadPercentage > 0">
+            {{ taskStatistics.workloadPercentage }}%
+          </span>
+          <el-button
+            type="text"
+            size="mini"
+            :icon="isIntegratedCollapsed ? 'el-icon-arrow-down' : 'el-icon-arrow-up'"
+            class="collapse-toggle"
+            @click="toggleIntegratedCollapse"
+          >
           </el-button>
-          <el-button 
-            size="small"
-            :type="viewMode === 'week' ? 'primary' : ''" 
-            @click="setViewMode('week')">
-            周视图
-          </el-button>
-          <el-button 
-            size="small"
-            :type="viewMode === 'month' ? 'primary' : ''" 
-            @click="setViewMode('month')">
-            月视图
-          </el-button>
-        </el-button-group>
-        
-        <!-- 显示模式切换 -->
-        <el-button-group style="margin-left: 10px;">
-          <el-button 
-            size="small"
-            :type="displayMode === 'merged' ? 'primary' : ''" 
-            @click="setDisplayMode('merged')"
-            icon="el-icon-connection">
-            合并视图
-          </el-button>
-          <el-button 
-            size="small"
-            :type="displayMode === 'detailed' ? 'primary' : ''" 
-            @click="setDisplayMode('detailed')"
-            icon="el-icon-menu">
-            详细视图
-          </el-button>
-        </el-button-group>
-        
-        <el-button 
-          type="info" 
-          size="small"
-          icon="el-icon-full-screen" 
-          @click="enterFullScreen"
-          style="margin-left: 10px;">
-          全屏
-        </el-button>
+        </div>
       </div>
-    </div>
-    
-    <div class="gantt-status-info">
-      <el-row :gutter="20">
-        <el-col :span="6">
-          <div class="stat-item">
-            <div class="stat-title">任务总数</div>
-            <div class="stat-value">{{ taskStatistics.totalTasks }}</div>
-          </div>
-        </el-col>
-        <el-col :span="6">
-          <div class="stat-item">
-            <div class="stat-title">进行中</div>
-            <div class="stat-value">{{ taskStatistics.inProgressTasks }}</div>
-          </div>
-        </el-col>
-        <el-col :span="6">
-          <div class="stat-item">
-            <div class="stat-title">已完成</div>
-            <div class="stat-value">{{ taskStatistics.completedTasks }}</div>
-          </div>
-        </el-col>
-        <el-col :span="6">
-          <div class="stat-item">
-            <div class="stat-title">工作负荷</div>
-            <div class="stat-value">{{ taskStatistics.workloadPercentage }}%</div>
-          </div>
-        </el-col>
-      </el-row>
-    </div>
-    
-    <div 
-      ref="ganttContainer" 
-      class="gantt-container"
-      :class="{ 'full-screen': isFullScreen }"
-      :style="{ height: isFullScreen ? 'calc(100vh - 200px)' : '450px' }">
-      <div id="gantt_here" style="width: 100%; height: 100%;"></div>
     </div>
 
-    <!-- 甘特图图例 -->
-    <div class="gantt-legend">
-      <div class="legend-title">状态图例：</div>
-      <div class="legend-items">
-        <span class="legend-item">
-          <span class="legend-color status-pending"></span>
-          待开始
-        </span>
-        <span class="legend-item">
-          <span class="legend-color status-dispatched"></span>
-          已派工
-        </span>
-        <span class="legend-item">
-          <span class="legend-color status-issued"></span>
-          已发放
-        </span>
-        <span class="legend-item">
-          <span class="legend-color status-progress"></span>
-          进行中
-        </span>
-        <span class="legend-item">
-          <span class="legend-color status-completed"></span>
-          已完成
-        </span>
-        <span class="legend-item">
-          <span class="legend-color status-recalled"></span>
-          已回收
-        </span>
-        <span class="legend-item">
-          <span class="legend-color status-cancelled"></span>
-          已取消
-        </span>
-        <span class="legend-item urgent-legend">
-          <span class="legend-color urgent-task"></span>
-          紧急任务
-        </span>
+    <!-- 甘特图统计区域 -->
+    <div v-if="!isFullScreen && !isIntegratedCollapsed" class="gantt-statistics-section">
+      <div class="stats-container">
+        <div class="stats-grid">
+          <div class="stat-card total">
+            <div class="stat-icon">
+              <i class="el-icon-s-data"></i>
+            </div>
+            <div class="stat-content">
+              <div class="stat-value">{{ taskStatistics.totalTasks || 0 }}</div>
+              <div class="stat-label">任务总数</div>
+            </div>
+          </div>
+
+          <div class="stat-card completed">
+            <div class="stat-icon">
+              <i class="el-icon-circle-check"></i>
+            </div>
+            <div class="stat-content">
+              <div class="stat-value">{{ taskStatistics.completedTasks || 0 }}</div>
+              <div class="stat-label">已完成</div>
+            </div>
+          </div>
+
+          <div class="stat-card progress">
+            <div class="stat-icon">
+              <i class="el-icon-loading"></i>
+            </div>
+            <div class="stat-content">
+              <div class="stat-value">{{ taskStatistics.inProgressTasks || 0 }}</div>
+              <div class="stat-label">进行中</div>
+            </div>
+          </div>
+
+          <div class="stat-card overdue">
+            <div class="stat-icon">
+              <i class="el-icon-warning"></i>
+            </div>
+            <div class="stat-content">
+              <div class="stat-value">{{ taskStatistics.overdueTasks || 0 }}</div>
+              <div class="stat-label">延期任务</div>
+            </div>
+          </div>
+        </div>
       </div>
+    </div>
+
+
+    <!-- 甘特图主体区域 -->
+    <div class="gantt-main-section">
+      <!-- 甘特图标题栏 -->
+      <div class="gantt-main-header">
+        <div class="main-title">
+          <h4>
+            <i class="el-icon-s-grid"></i>
+            甘特图视图
+          </h4>
+        </div>
+        <div class="main-header-right">
+          <el-button
+            type="text"
+            size="mini"
+            :icon="isGanttCollapsed ? 'el-icon-arrow-down' : 'el-icon-arrow-up'"
+            class="gantt-collapse-btn"
+            @click="toggleGanttCollapse"
+          >
+            {{ isGanttCollapsed ? '展开甘特图' : '收起甘特图' }}
+          </el-button>
+        </div>
+      </div>
+
+      <!-- 甘特图内容区域 -->
+      <el-collapse-transition>
+        <div v-show="!isGanttCollapsed" class="gantt-main-content">
+          <div
+            ref="ganttContainer"
+            class="gantt-container"
+            :class="{ 'full-screen': isFullScreen }"
+            :style="{ height: isFullScreen ? 'calc(100vh - 200px)' : '450px' }">
+            <div id="gantt_here" style="width: 100%; height: 100%;"></div>
+          </div>
+
+          <!-- 甘特图图例 -->
+          <div class="gantt-legend">
+            <div class="legend-title">状态图例：</div>
+            <div class="legend-items">
+              <span class="legend-item">
+                <span class="legend-color status-pending"></span>
+                待开始
+              </span>
+              <span class="legend-item">
+                <span class="legend-color status-dispatched"></span>
+                已派工
+              </span>
+              <span class="legend-item">
+                <span class="legend-color status-issued"></span>
+                已发放
+              </span>
+              <span class="legend-item">
+                <span class="legend-color status-progress"></span>
+                进行中
+              </span>
+              <span class="legend-item">
+                <span class="legend-color status-completed"></span>
+                已完成
+              </span>
+              <span class="legend-item">
+                <span class="legend-color status-recalled"></span>
+                已回收
+              </span>
+              <span class="legend-item">
+                <span class="legend-color status-cancelled"></span>
+                已取消
+              </span>
+              <span class="legend-item urgent-legend">
+                <span class="legend-color urgent-task"></span>
+                紧急任务
+              </span>
+            </div>
+          </div>
+        </div>
+      </el-collapse-transition>
     </div>
   </div>
 </template>
@@ -187,13 +245,61 @@ export default {
       default: ''
     }
   },
-  
+
+  watch: {
+    // 监听父组件传递的taskData变化
+    taskData: {
+      handler(newData) {
+        if (newData && newData.length > 0) {
+          // // console.log('📊 [甘特图] taskData发生变化，重新渲染甘特图', newData.length, '条数据')
+          // 直接使用传递的数据，不调用API
+          this.realGanttData = newData
+          this.updateTaskStatistics(newData)
+          this.updateGanttData(newData)
+
+          // 显示数据加载成功的状态消息
+          this.addStatusMessage(`甘特图数据已更新，共${newData.length}条任务`, 'success', 3000)
+        } else {
+          // // console.log('📊 [甘特图] taskData为空，清空甘特图')
+          this.realGanttData = []
+          this.updateTaskStatistics([])
+          this.clearGanttData()
+
+          // 显示数据清空的状态消息
+          this.addStatusMessage('甘特图数据已清空', 'info', 2000)
+        }
+      },
+      immediate: false, // 不立即执行，避免重复调用
+      deep: true
+    },
+
+    // 监听taskId变化 - 仅作为兜底，正常情况下应该使用taskData
+    taskId: {
+      handler(newTaskId) {
+        if (newTaskId) {
+          // // console.log('📊 [甘特图] taskId发生变化:', newTaskId)
+          // 只有在没有父组件数据时才调用API
+          if (!this.taskData || this.taskData.length === 0) {
+            // // console.log('⚠️ [甘特图] 父组件无数据，调用API作为兜底')
+            this.loadGanttData()
+          } else {
+            // // console.log('✅ [甘特图] 父组件有数据，跳过API调用')
+          }
+        }
+      },
+      immediate: false
+    }
+  },
+
   data() {
     return {
       viewMode: 'day',
       displayMode: 'detailed', // 新增：显示模式 merged(合并) or detailed(详细)
       isFullScreen: false,
       ganttInstance: null,
+
+      // 状态消息计数器（仅用于生成ID）
+      messageIdCounter: 0,
       loading: false,
       realGanttData: [], // 真实API数据
       taskStatistics: {
@@ -203,7 +309,11 @@ export default {
         workloadPercentage: 0
       },
       // API数据为空时的空状态
-      emptyData: []
+      emptyData: [],
+      // 整合区域的折叠状态（合并原来的统计和头部折叠状态）
+      isIntegratedCollapsed: true,
+      // 甘特图主体区域的折叠状态
+      isGanttCollapsed: false
     }
   },
   
@@ -228,8 +338,8 @@ export default {
       const container = document.getElementById('gantt_here')
       if (container) {
         container.style.width = '100%'
-        container.style.height = '450px'
-        
+        container.style.height = '100%'
+
         // 延迟初始化，确保DOM完全渲染
         setTimeout(() => {
           this.initGantt()
@@ -246,13 +356,13 @@ export default {
                   }
                 }, 50)
               } catch (error) {
-                console.warn('甘特图渲染时出错:', error)
+                // // console.warn('甘特图渲染时出错:', error)
               }
             }
           }, 300)
         }, 100)
       } else {
-        console.warn('甘特图容器未找到')
+        // // console.warn('甘特图容器未找到')
       }
     })
     
@@ -270,7 +380,7 @@ export default {
         try {
           gantt.render()
         } catch (error) {
-          console.warn('甘特图重新渲染时出错，将重新初始化:', error)
+          // // console.warn('甘特图重新渲染时出错，将重新初始化:', error)
           // 如果渲染失败，尝试重新调整大小
           this.$nextTick(() => {
             if (gantt.setSizes) {
@@ -282,7 +392,53 @@ export default {
     }
     window.addEventListener('resize', this.handleResize)
   },
-  
+
+  // 处理Tab切换激活时的滚动条重绘
+  activated() {
+    this.$nextTick(() => {
+      // console.log('🎯 [Tab激活] 组件被激活，强制重新绘制滚动条')
+      setTimeout(() => {
+        this.forceScrollbarDisplay()
+
+        // 重新设置甘特图尺寸
+        if (this.ganttInstance && gantt.setSizes) {
+          gantt.setSizes()
+        }
+
+        // 特别处理水平滚动条显示
+        const ganttContainer = document.querySelector('#gantt_here')
+        if (ganttContainer) {
+          // 强制设置最小宽度触发水平滚动
+          ganttContainer.style.minWidth = '1200px'
+
+          // 查找并强制显示DHTMLX水平滚动条
+          setTimeout(() => {
+            const horScrollElements = [
+              document.querySelector('.gantt_hor_scroll'),
+              document.querySelector('.dhx_scroll_hor'),
+              document.querySelector('[class*="gantt_hor"]'),
+              document.querySelector('[class*="scroll"][class*="hor"]')
+            ].filter(Boolean)
+
+            horScrollElements.forEach(el => {
+              if (el) {
+                // 强制显示并设置样式
+                el.style.setProperty('height', '18px', 'important')
+                el.style.setProperty('background-color', '#e4e7ed', 'important')
+                el.style.setProperty('opacity', '1', 'important')
+                el.style.setProperty('visibility', 'visible', 'important')
+                el.style.setProperty('display', 'block', 'important')
+                el.style.setProperty('z-index', '10000', 'important')
+                el.style.setProperty('position', 'relative', 'important')
+                // console.log('🔧 [Tab激活] 修复水平滚动条样式', el.className)
+              }
+            })
+          }, 100)
+        }
+      }, 200)
+    })
+  },
+
   beforeDestroy() {
     // 清理定时器
     if (this.markerUpdateInterval) {
@@ -296,7 +452,7 @@ export default {
         gantt.clearAll()
         gantt.destructor()
       } catch (error) {
-        console.warn('销毁甘特图时出错:', error)
+        // // console.warn('销毁甘特图时出错:', error)
       }
       this.ganttInstance = null
     }
@@ -317,11 +473,43 @@ export default {
   },
   
   created() {
-    // 组件创建时加载数据
-    this.loadGanttData()
+    // 🔧 修复：不在组件创建时立即加载数据，等待父组件传递数据或taskId变化
+    // // console.log('📊 [甘特图] 组件创建，等待数据传递')
+
+    // 添加欢迎消息
+    this.$nextTick(() => {
+      this.addStatusMessage('人员任务甘特图已加载，等待数据...', 'info', 0)
+    })
   },
   
   methods: {
+    // ===================== 状态消息管理方法 =====================
+
+    /**
+     * 添加状态消息（发送到父组件）
+     * @param {String} text 消息文本
+     * @param {String} type 消息类型：success, warning, error, info
+     * @param {Number} autoRemoveDelay 自动移除延迟时间（毫秒），0表示不自动移除
+     */
+    addStatusMessage(text, type = 'info', autoRemoveDelay = 5000) {
+      const message = {
+        id: ++this.messageIdCounter,
+        text: text,
+        type: type,
+        timestamp: new Date(),
+        autoRemove: autoRemoveDelay > 0
+      }
+
+      // 触发事件通知父组件显示状态消息
+      this.$emit('status-message', message)
+
+      // 控制台日志
+      // // console.log(`💬 [甘特图状态] ${type.toUpperCase()}: ${text}`)
+    },
+
+
+    // ===================== 原有方法 =====================
+
     /**
      * 格式化时间显示
      * @param {Date} date - 日期对象
@@ -344,27 +532,25 @@ export default {
       this.loading = true
       try {
         let data = []
-        
-        // 如果指定了taskId，优先获取该任务的工票记录
-        if (this.taskId) {
+
+        // 🔧 修复：使用父组件传递的taskData，避免重复API调用
+        if (this.taskData && this.taskData.length > 0) {
+          // // console.log(`使用父组件传递的数据，共${this.taskData.length}条`)
+          data = this.taskData
+        } else if (this.taskId) {
+          // 仅在没有父组件数据时才调用API
+          // // console.log('⚠️ 父组件无数据，回退到API调用 - taskId:', this.taskId)
           const response = await getWorkTicketsByTaskCode(this.taskId)
           if (response.code === 200 && response.data) {
             data = Array.isArray(response.data) ? response.data : [response.data]
-            console.log(`成功获取任务${this.taskId}的工票数据:`, data)
+            // // console.log(`成功获取任务${this.taskId}的工票数据:`, data)
+          } else {
+            // // console.log(`任务${this.taskId}无工票数据`)
           }
         } else {
-          // 否则获取通用甘特图数据
-          const today = new Date()
-          const startDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
-          const endDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7)
-          
-          const response = await getGanttChartData({
-            startDate: startDate.toISOString().split('T')[0],
-            endDate: endDate.toISOString().split('T')[0]
-          })
-          if (response.code === 200 && response.rows) {
-            data = response.rows
-          }
+          // 🔧 修复：没有taskId时不获取任何数据，直接显示空状态
+          // // console.log('未选择任务，显示空状态')
+          data = []
         }
         
         if (data.length > 0) {
@@ -376,14 +562,14 @@ export default {
           this.realGanttData = []
           this.updateTaskStatistics([])
           this.updateGanttData([])
-          console.warn('API返回数据为空')
+          // // console.warn('API返回数据为空')
         }
       } catch (error) {
-        console.error('加载甘特图数据失败:', error)
+        // // console.error('加载甘特图数据失败:', error)
         this.realGanttData = []
         this.updateTaskStatistics([])
         this.updateGanttData([])
-        this.$message.error('甘特图数据加载失败')
+        this.addStatusMessage('甘特图数据加载失败', 'error')
       } finally {
         this.loading = false
       }
@@ -408,7 +594,7 @@ export default {
             gantt.clearAll()
             gantt.destructor()
           } catch (e) {
-            console.warn('清理现有甘特图实例时出错:', e)
+            // // console.warn('清理现有甘特图实例时出错:', e)
           }
           this.ganttInstance = null
         }
@@ -416,7 +602,7 @@ export default {
         // 检查DOM容器是否存在
         const ganttContainer = document.getElementById('gantt_here')
         if (!ganttContainer) {
-          console.warn('甘特图DOM容器不存在，延迟初始化')
+          // console.warn('甘特图DOM容器不存在，延迟初始化')
           setTimeout(() => this.initGantt(), 100)
           return
         }
@@ -437,12 +623,24 @@ export default {
         gantt.config.scale_height = 50
         gantt.config.row_height = 35
         gantt.config.bar_height = 22
-        gantt.config.autosize = "y" // 垂直方向自动调整大小
-        gantt.config.autosize_min_width = 800
+        gantt.config.autosize = false // 禁用autosize，让甘特图使用固定尺寸和滚动条
+        gantt.config.autosize_min_width = 1200 // 增加最小宽度，确保触发水平滚动
         gantt.config.readonly = true // 只读模式，防止意外编辑
         gantt.config.open_tree_initially = true // 默认展开树形结构
-        gantt.config.grid_width = 480 // 左侧网格宽度，容纳三级结构4列：工单/人员/任务 + 状态 + 时间 + 数量
+        gantt.config.grid_width = 320 // 左侧网格宽度，优化后紧凑布局
         gantt.config.show_markers = true // 显示标记线
+
+        // 滚动条配置（强制启用水平和垂直滚动条）
+        gantt.config.scroll_on_load = true // 加载时自动滚动
+        gantt.config.auto_scroll = true // 启用自动滚动
+        gantt.config.auto_scroll_speed = 40 // 滚动速度
+        gantt.config.preserve_scroll = true // 保持滚动位置
+        gantt.config.fit_tasks = false // 不自动适应任务宽度，强制使用滚动条
+        gantt.config.horizontal_scroll_key = "shiftKey" // 支持Shift+滚轮水平滚动
+
+        // 基础显示配置
+        gantt.config.show_grid = true // 确保网格显示
+        gantt.config.show_chart = true // 确保图表显示
         
         // 中文本地化
         gantt.config.time_step = 60 // 1小时刻度
@@ -526,23 +724,25 @@ export default {
         // 列配置 - 适应三级结构：工单→人员→任务
         gantt.config.columns = [
           {
-            name: "hierarchyInfo", 
-            label: "工单/人员/任务", 
-            width: 180, 
+            name: "hierarchyInfo",
+            label: "工单/人员/任务",
+            width: 140,
             tree: true,
             template: (task) => {
-              if (task.id.startsWith('workorder_')) {
+              if (String(task.id).startsWith('workorder_')) {
                 // 第一级：工单节点
-                return `<b style="color:#409EFF;">📋 ${task.workorderCode}</b>`
+                return `<b style="color:#409EFF;">📋 ${task.workorderCode.length > 15 ? task.workorderCode.substr(0,15)+'...' : task.workorderCode}</b>`
               } else if (task.id.includes('_split')) {
                 // Split Task父节点：显示人员分段信息
-                return `👤 ${task.personnelName} <span style="color:#E6A23C; font-size:11px;">(${task.segments.length}段/${task.tasks.length}任务)</span>`
-              } else if (task.id.startsWith('segment_')) {
+                return `👤 ${task.personnelName} <span style="color:#E6A23C; font-size:10px;">(${task.segments.length}段)</span>`
+              } else if (String(task.id).startsWith('segment_')) {
                 // 段节点：显示段信息
-                return `📍 段${task.segmentIndex + 1} <span style="color:#67C23A; font-size:11px;">(${task.tasks.length}个任务)</span>`
-              } else if (task.id.startsWith('task_')) {
+                return `📍 段${task.segmentIndex + 1} <span style="color:#67C23A; font-size:10px;">(${task.tasks.length})</span>`
+              } else if (String(task.id).startsWith('task_')) {
                 // 单个任务节点
-                let displayText = `⚙️ ${task.processName || '未知工序'}`
+                let processName = task.processName || '未知工序'
+                if (processName.length > 8) processName = processName.substr(0,8)+'...'
+                let displayText = `⚙️ ${processName}`
                 if (task.urgentFlag === 'Y') {
                   displayText = `⚡${displayText}`
                 }
@@ -554,63 +754,63 @@ export default {
             }
           },
           {
-            name: "statusInfo", 
-            label: "状态/进度", 
-            width: 100,
+            name: "statusInfo",
+            label: "状态",
+            width: 70,
             align: 'center',
             template: (task) => {
-              if (task.id.startsWith('workorder_')) {
+              if (String(task.id).startsWith('workorder_')) {
                 // 工单节点：显示整体进度
                 const allTasks = task.allTasks || []
                 const completedTasks = allTasks.filter(t => t.dispatchStatus === 'COMPLETED').length
                 const totalTasks = allTasks.length
                 const progressPercent = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
-                return `<b>${progressPercent}%</b> (${completedTasks}/${totalTasks})`
-              } else if (task.id.startsWith('person_')) {
+                return `<b>${progressPercent}%</b>`
+              } else if (String(task.id).startsWith('person_')) {
                 // 人员节点：显示人员任务统计
                 const personTasks = task.tasks || []
                 const completedCount = personTasks.filter(t => t.dispatchStatus === 'COMPLETED').length
                 const inProgressCount = personTasks.filter(t => t.dispatchStatus === 'IN_PROGRESS').length
-                return `✓${completedCount} ▶${inProgressCount}`
+                return `✓${completedCount}▶${inProgressCount}`
               } else {
                 // 任务节点：显示任务状态
                 const statusMap = {
-                  'COMPLETED': '✅已完成',
-                  'IN_PROGRESS': '▶进行中',
-                  'ISSUED': '📤已派工',
-                  'PENDING': '⏳待开始',
-                  'CANCELLED': '❌已取消'
+                  'COMPLETED': '✅',
+                  'IN_PROGRESS': '▶',
+                  'ISSUED': '📤',
+                  'PENDING': '⏳',
+                  'CANCELLED': '❌'
                 }
-                return statusMap[task.dispatchStatus] || '❓未知'
+                return statusMap[task.dispatchStatus] || '❓'
               }
             }
           },
           {
-            name: "timeInfo", 
-            label: "时间信息", 
-            width: 120,
+            name: "timeInfo",
+            label: "时间",
+            width: 80,
             align: 'center',
             template: (task) => {
-              if (task.id.startsWith('workorder_')) {
+              if (String(task.id).startsWith('workorder_')) {
                 // 工单节点：显示工单时间跨度
                 const allTasks = task.allTasks || []
                 if (allTasks.length === 0) return '-'
-                
+
                 const startTimes = allTasks.map(t => new Date(t.planStartTime)).filter(d => !isNaN(d))
                 const endTimes = allTasks.map(t => new Date(t.planEndTime)).filter(d => !isNaN(d))
-                
+
                 if (startTimes.length === 0 || endTimes.length === 0) return '-'
-                
+
                 const earliestStart = new Date(Math.min(...startTimes))
                 const latestEnd = new Date(Math.max(...endTimes))
                 const durationHours = Math.ceil((latestEnd - earliestStart) / (1000 * 60 * 60))
-                
-                return `<span style="font-size:11px;">${durationHours}小时跨度</span>`
-              } else if (task.id.startsWith('person_')) {
+
+                return `<span style="font-size:10px;">${durationHours}h</span>`
+              } else if (String(task.id).startsWith('person_')) {
                 // 人员节点：显示该人员的工作时间统计
                 const personTasks = task.tasks || []
                 if (personTasks.length === 0) return '-'
-                
+
                 let totalDuration = 0
                 personTasks.forEach(t => {
                   const start = new Date(t.planStartTime)
@@ -619,43 +819,40 @@ export default {
                     totalDuration += (end - start) / (1000 * 60 * 60)
                   }
                 })
-                
-                return `<span style="color:#E6A23C; font-size:11px;">${Math.ceil(totalDuration)}工时</span>`
+
+                return `<span style="color:#E6A23C; font-size:10px;">${Math.ceil(totalDuration)}h</span>`
               } else {
                 // 任务节点：显示具体时间
                 if (!task.start_date || !task.end_date) return '-'
-                const formatDate = (date) => {
+                const formatTime = (date) => {
                   if (!date) return ''
                   const d = new Date(date)
                   return d.toLocaleString('zh-CN', {
-                    year: 'numeric', month: '2-digit', day: '2-digit',
                     hour: '2-digit', minute: '2-digit'
-                  })
+                  }).replace(/\s/g, '')
                 }
-                const startStr = formatDate(task.start_date)
-                const endStr = formatDate(task.end_date)
-                const startTime = startStr.split(' ')[1] || ''
-                const endTime = endStr.split(' ')[1] || ''
-                return `<span style="font-size:10px;" title="${startStr} ~ ${endStr}">${startTime}-${endTime}</span>`
+                const startTime = formatTime(task.start_date)
+                const endTime = formatTime(task.end_date)
+                return `<span style="font-size:9px;">${startTime}-${endTime}</span>`
               }
             }
           },
           {
-            name: "quantityInfo", 
-            label: "数量", 
-            width: 80,
+            name: "quantityInfo",
+            label: "数量",
+            width: 50,
             align: 'center',
             template: (task) => {
-              if (task.id.startsWith('workorder_')) {
+              if (String(task.id).startsWith('workorder_')) {
                 // 工单节点：显示工单总数量
                 const allTasks = task.allTasks || []
                 const totalQuantity = allTasks.reduce((sum, t) => sum + (parseInt(t.planQuantity) || 0), 0)
-                return totalQuantity > 0 ? `<b>${totalQuantity}件</b>` : '-'
-              } else if (task.id.startsWith('person_')) {
+                return totalQuantity > 0 ? `<b>${totalQuantity}</b>` : '-'
+              } else if (String(task.id).startsWith('person_')) {
                 // 人员节点：显示该人员负责的总数量
                 const personTasks = task.tasks || []
                 const personQuantity = personTasks.reduce((sum, t) => sum + (parseInt(t.planQuantity) || 0), 0)
-                return personQuantity > 0 ? `${personQuantity}件` : '-'
+                return personQuantity > 0 ? `${personQuantity}` : '-'
               } else {
                 // 任务节点：显示具体任务数量
                 const quantity = parseInt(task.planQuantity) || 0
@@ -791,7 +988,7 @@ export default {
         // 添加任务点击事件
         gantt.attachEvent("onTaskClick", (id, e) => {
           const task = gantt.getTask(id)
-          console.log('点击任务:', task)
+          // console.log('点击任务:', task)
           
           // 判断节点类型
           if (task.type === 'project') {
@@ -804,7 +1001,7 @@ export default {
                 personnelIds: task.personnelIds || [],
                 tasks: task.tasks || task.allTasks || []
               })
-              this.$message.info(`查看班组 [${task.teamName || task.text}] 的所有任务`)
+              this.addStatusMessage(`查看班组 [${task.teamName || task.text}] 的所有任务`, 'info')
             } else if (id.startsWith('workorder_')) {
               // 工单节点
               this.$emit('gantt-item-click', {
@@ -813,7 +1010,7 @@ export default {
                 productName: task.productName,
                 tasks: task.allTasks || []
               })
-              this.$message.info(`查看工单 [${task.workorderCode}] 的所有任务`)
+              this.addStatusMessage(`查看工单 [${task.workorderCode}] 的所有任务`, 'info')
             } else if (id.startsWith('person_') || id.includes('personnel')) {
               // 人员节点（详细视图中的人员节点或合并视图中的人员节点）
               this.$emit('gantt-item-click', {
@@ -823,7 +1020,7 @@ export default {
                 teamName: task.teamName,
                 tasks: task.tasks || task.originalTasks || []
               })
-              this.$message.info(`查看 [${task.personnelName || task.text.split('(')[0].trim()}] 的派工任务`)
+              this.addStatusMessage(`查看 [${task.personnelName || task.text.split('(')[0].trim()}] 的派工任务`, 'info')
             }
           } else {
             // 任务节点（task类型）
@@ -842,7 +1039,7 @@ export default {
                   endTime: task.endTime
                 }
               })
-              this.$message.info(`查看 [${task.personnelName}] 第${task.segmentIndex + 1}段任务 (共${task.totalSegments}段)`)
+              this.addStatusMessage(`查看 [${task.personnelName}] 第${task.segmentIndex + 1}段任务 (共${task.totalSegments}段)`, 'info')
             } else if (task.originalTasks && task.originalTasks.length > 0) {
               // 合并视图的任务节点，包含多个原始任务
               this.$emit('gantt-item-click', {
@@ -852,7 +1049,7 @@ export default {
                 teamName: task.teamName,
                 tasks: task.originalTasks
               })
-              this.$message.info(`查看 [${task.personnelName || task.text}] 的派工任务`)
+              this.addStatusMessage(`查看 [${task.personnelName || task.text}] 的派工任务`, 'info')
             } else {
               // 详细视图的单个任务节点
               this.$emit('gantt-item-click', {
@@ -863,7 +1060,7 @@ export default {
                 personnelName: task.personnelName,
                 teamName: task.teamName
               })
-              this.$message.info(`查看任务 [${task.dispatchCode || task.text}]`)
+              this.addStatusMessage(`查看任务 [${task.dispatchCode || task.text}]`, 'info')
             }
           }
           
@@ -872,11 +1069,11 @@ export default {
         
         // 添加空白区域点击事件（重置过滤）
         gantt.attachEvent("onEmptyClick", (e) => {
-          console.log('点击空白区域，重置过滤')
+          // console.log('点击空白区域，重置过滤')
           this.$emit('gantt-item-click', {
             type: 'reset'
           })
-          this.$message.info('显示所有任务')
+          this.addStatusMessage('显示所有任务', 'info')
           return true
         })
         
@@ -884,7 +1081,19 @@ export default {
         try {
           gantt.init("gantt_here")
           this.ganttInstance = gantt
-          
+
+          // 强制设置甘特图尺寸，确保滚动条正常工作
+          setTimeout(() => {
+            // 强制设置甘特图的固定尺寸，移除maxHeight限制以允许垂直滚动
+            const container = document.getElementById('gantt_here')
+            if (container) {
+              container.style.minWidth = '800px' // 确保最小宽度，强制水平滚动
+              // 移除maxHeight设置，允许内容撑开高度和垂直滚动
+            }
+            gantt.setSizes()
+            gantt.render()
+          }, 100)
+
           // 初始化时先加载空数据，避免初始化错误
           gantt.parse({
             data: [],
@@ -892,7 +1101,7 @@ export default {
           })
           
         } catch (initError) {
-          console.error('甘特图初始化失败:', initError)
+          // console.error('甘特图初始化失败:', initError)
           // 初始化失败时，设置一个标记，避免后续操作
           this.ganttInstance = null
           return
@@ -904,10 +1113,10 @@ export default {
         // 添加自定义任务图层
         this.addCustomTaskLayers()
         
-        console.log('甘特图初始化成功')
+        // console.log('甘特图初始化成功')
       } catch (error) {
-        console.error('甘特图初始化失败:', error)
-        this.$message.error('甘特图初始化失败：' + error.message)
+        // console.error('甘特图初始化失败:', error)
+        this.addStatusMessage('甘特图初始化失败：' + error.message, 'error')
       }
     },
     
@@ -917,7 +1126,7 @@ export default {
     addTimeMarkers() {
       // 确保甘特图已初始化
       if (!gantt.addMarker) {
-        console.warn('甘特图标记功能未就绪')
+        // console.warn('甘特图标记功能未就绪')
         return
       }
       
@@ -982,7 +1191,7 @@ export default {
     addCustomTaskLayers() {
       // DHTMLX Gantt 7.1.11不支持addTaskLayer方法
       // 使用任务模板和CSS样式实现相同效果
-      console.log('使用任务模板和CSS样式实现自定义显示效果')
+      // console.log('使用任务模板和CSS样式实现自定义显示效果')
       
       // 增强任务文本模板，显示状态标识
       gantt.templates.task_text = (start, end, task) => {
@@ -1050,7 +1259,7 @@ export default {
       if (this.ganttInstance) {
         gantt.render()
       }
-      this.$message.info(`已切换到${mode === 'day' ? '日' : mode === 'week' ? '周' : '月'}视图`)
+      this.addStatusMessage(`已切换到${mode === 'day' ? '日' : mode === 'week' ? '周' : '月'}视图`, 'info')
     },
     
     /**
@@ -1062,22 +1271,111 @@ export default {
       if (this.realGanttData && this.realGanttData.length > 0) {
         this.updateGanttData(this.realGanttData)
       }
-      this.$message.info(`已切换到${mode === 'merged' ? '合并' : '详细'}视图模式`)
+      this.addStatusMessage(`已切换到${mode === 'merged' ? '合并' : '详细'}视图模式`, 'info', 3000)
     },
     
+    /**
+     * 清空甘特图数据
+     */
+    clearGanttData() {
+      if (this.ganttInstance) {
+        try {
+          gantt.clearAll()
+          // console.log('📊 [甘特图] 数据已清空')
+        } catch (error) {
+          // console.error('📊 [甘特图] 清空数据失败:', error)
+        }
+      }
+    },
+
+    /**
+     * 强制显示滚动条 - 解决Tab切换后滚动条消失的问题
+     */
+    forceScrollbarDisplay() {
+      this.$nextTick(() => {
+        setTimeout(() => {
+          if (this.ganttInstance) {
+            // 强制重新设置甘特图尺寸
+            gantt.setSizes()
+            gantt.render()
+
+            // 强制重新应用滚动条样式
+            const ganttContainer = document.getElementById('gantt_here')
+            if (ganttContainer) {
+              // 临时改变容器样式以强制滚动条重绘
+              ganttContainer.style.overflow = 'hidden'
+              setTimeout(() => {
+                ganttContainer.style.overflow = 'auto'
+                ganttContainer.style.overflowX = 'auto'
+                ganttContainer.style.overflowY = 'auto'
+
+                // 确保最小宽度触发水平滚动
+                ganttContainer.style.minWidth = '1200px'
+
+                // 强制重绘滚动条
+                ganttContainer.scrollLeft = ganttContainer.scrollLeft
+                ganttContainer.scrollTop = ganttContainer.scrollTop
+
+                // 特别处理DHTMLX甘特图的原生水平滚动条
+                setTimeout(() => {
+                  const horScrollElements = [
+                    document.querySelector('.gantt_hor_scroll'),
+                    document.querySelector('.dhx_scroll_hor'),
+                    document.querySelector('[class*="gantt_hor_scroll"]')
+                  ].filter(Boolean)
+
+                  horScrollElements.forEach((el, index) => {
+                    if (el) {
+                      // console.log(`🔧 [强制滚动条] 修复水平滚动条 #${index}`)
+                      el.style.setProperty('height', '18px', 'important')
+                      el.style.setProperty('background-color', '#e4e7ed', 'important')
+                      el.style.setProperty('opacity', '1', 'important')
+                      el.style.setProperty('visibility', 'visible', 'important')
+                      el.style.setProperty('display', 'block', 'important')
+                      el.style.setProperty('z-index', '1000', 'important')
+                      el.style.setProperty('position', 'relative', 'important')
+                      el.style.setProperty('overflow', 'visible', 'important')
+
+                      // 如果滚动条有子元素，也强制显示
+                      const scrollThumb = el.querySelector('[class*="thumb"]')
+                      if (scrollThumb) {
+                        scrollThumb.style.setProperty('background-color', '#c1c1c1', 'important')
+                        scrollThumb.style.setProperty('visibility', 'visible', 'important')
+                      }
+                    }
+                  })
+
+                  // 额外处理：强制触发滚动事件来确保滚动条激活
+                  if (ganttContainer.scrollWidth > ganttContainer.clientWidth) {
+                    const currentScrollLeft = ganttContainer.scrollLeft
+                    ganttContainer.scrollLeft = currentScrollLeft + 1
+                    setTimeout(() => {
+                      ganttContainer.scrollLeft = currentScrollLeft
+                    }, 10)
+                  }
+                }, 150)
+
+                // console.log('🔄 强制重新应用滚动条样式')
+              }, 50)
+            }
+          }
+        }, 100)
+      })
+    },
+
     /**
      * 更新甘特图数据 - 根据显示模式展示不同的视图
      * @param {Array} taskData - 任务数据
      */
     updateGanttData(taskData) {
       if (!this.ganttInstance) {
-        console.log('甘特图实例未初始化，跳过数据更新')
+        // console.log('甘特图实例未初始化，跳过数据更新')
         return
       }
       
       try {
         if (!taskData || taskData.length === 0) {
-          console.log('没有任务数据，显示空甘特图')
+          // console.log('没有任务数据，显示空甘特图')
           // 安全地清空甘特图并显示空状态
           gantt.clearAll()
           gantt.parse({
@@ -1092,15 +1390,18 @@ export default {
             }],
             links: []
           })
+
+          // 即使没有数据也要应用滚动条样式
+          this.forceScrollbarDisplay()
           return
         }
       } catch (error) {
-        console.error('清空甘特图数据时出错:', error)
+        // console.error('清空甘特图数据时出错:', error)
         return
       }
       
       try {
-        console.log('开始更新甘特图，任务数:', taskData.length, '显示模式:', this.displayMode)
+        // console.log('开始更新甘特图，任务数:', taskData.length, '显示模式:', this.displayMode)
         
         // 根据显示模式处理数据
         if (this.displayMode === 'detailed') {
@@ -1111,7 +1412,7 @@ export default {
           this.updateMergedGanttData(taskData)
         }
       } catch (error) {
-        console.error('更新甘特图数据失败:', error)
+        // console.error('更新甘特图数据失败:', error)
         this.loading = false
       }
     },
@@ -1177,7 +1478,7 @@ export default {
           }
           
           ganttData.data.push(teamNode)
-          console.log('创建班组节点:', teamNode)
+          // console.log('创建班组节点:', teamNode)
           
           // 为班组下的每个人员创建子节点 - 始终使用Split Tasks显示断开的任务
           team.personnelList.forEach((group, personIndex) => {
@@ -1234,17 +1535,20 @@ export default {
           })
         })
         
-        console.log('合并模式甘特图数据（班组→人员→独立任务）:', ganttData)
+        // console.log('合并模式甘特图数据（班组→人员→独立任务）:', ganttData)
         
         gantt.clearAll()
         gantt.parse(ganttData)
-        
+
+        // 强制重新应用滚动条样式，解决Tab切换后滚动条消失的问题
+        this.forceScrollbarDisplay()
+
         const totalTasks = taskData.length
         const uniqueTeams = Object.keys(teamGroups).length
         const uniquePersonnel = new Set(taskData.map(t => t.personnelId)).size
-        
-        console.log(`合并视图已更新：${uniqueTeams}个班组 → ${uniquePersonnel}个人员 → ${totalTasks}个独立任务`)
-        this.$message.success(`已按班组结构加载 ${uniqueTeams}个班组的 ${totalTasks}个任务`)
+
+        // console.log(`合并视图已更新：${uniqueTeams}个班组 → ${uniquePersonnel}个人员 → ${totalTasks}个独立任务`)
+        this.addStatusMessage(`已按班组结构加载 ${uniqueTeams}个班组的 ${totalTasks}个任务`, 'success')
     },
     
     /**
@@ -1428,18 +1732,21 @@ export default {
         })
       })
       
-      console.log('四级详细模式甘特图数据:', ganttData)
+      // console.log('四级详细模式甘特图数据:', ganttData)
       
       gantt.clearAll()
       gantt.parse(ganttData)
-      
+
+      // 强制重新应用滚动条样式，解决Tab切换后滚动条消失的问题
+      this.forceScrollbarDisplay()
+
       const totalTasks = taskData.length
       const uniqueTeams = Object.keys(teamGroups).length
       const uniqueWorkorders = new Set(taskData.map(t => t.workorderCode)).size
       const uniquePersonnel = new Set(taskData.map(t => t.personnelId)).size
-      
-      console.log(`详细视图已更新：${uniqueTeams}个班组 → ${uniqueWorkorders}个工单 → ${uniquePersonnel}个人员 → ${totalTasks}个独立任务`)
-      this.$message.success(`已按班组-工单结构加载 ${uniqueTeams}个班组的 ${totalTasks}个任务`)
+
+      // console.log(`详细视图已更新：${uniqueTeams}个班组 → ${uniqueWorkorders}个工单 → ${uniquePersonnel}个人员 → ${totalTasks}个独立任务`)
+      this.addStatusMessage(`已按班组-工单结构加载 ${uniqueTeams}个班组的 ${totalTasks}个任务`, 'success')
     },
     
     /**
@@ -1498,13 +1805,13 @@ export default {
       }
       
       // 输出调试信息
-      console.log(`智能合并：${tasks.length}个任务 -> ${mergedSegments.length}个时间段`)
-      console.log(`连续性阈值: ${continuityThreshold / (1000 * 60 * 60)}小时`)
+      // console.log(`智能合并：${tasks.length}个任务 -> ${mergedSegments.length}个时间段`)
+      // console.log(`连续性阈值: ${continuityThreshold / (1000 * 60 * 60)}小时`)
       mergedSegments.forEach((seg, idx) => {
         const gap = idx > 0 ? (seg.start - mergedSegments[idx - 1].end) / (1000 * 60 * 60) : 0
-        console.log(`  段${idx + 1}: ${seg.tasks.length}个任务, 时间: ${seg.start.toLocaleString()} - ${seg.end.toLocaleString()}${idx > 0 ? `, 与上段间隔: ${gap.toFixed(1)}小时` : ''}`)
+        // console.log(`  段${idx + 1}: ${seg.tasks.length}个任务, 时间: ${seg.start.toLocaleString()} - ${seg.end.toLocaleString()}${idx > 0 ? `, 与上段间隔: ${gap.toFixed(1)}小时` : ''}`)
         seg.tasks.forEach(task => {
-          console.log(`    - ${task.dispatchCode}: ${task.planStartTime} -> ${task.planEndTime}`)
+          // console.log(`    - ${task.dispatchCode}: ${task.planStartTime} -> ${task.planEndTime}`)
         })
       })
       
@@ -1566,7 +1873,7 @@ export default {
     groupTasksByTeamAndPersonnel(taskData) {
       const groups = {}
       
-      console.log('开始按班组+人员分组任务数据:', taskData)
+      // console.log('开始按班组+人员分组任务数据:', taskData)
       
       taskData.forEach(task => {
         const teamName = task.teamName || task.processName || '未分配班组'
@@ -1597,7 +1904,7 @@ export default {
         return a.personnelName.localeCompare(b.personnelName)
       })
       
-      console.log('按班组+人员分组后的数据:', result)
+      // console.log('按班组+人员分组后的数据:', result)
       return result
     },
     
@@ -1644,10 +1951,10 @@ export default {
           phoneNumber: task.phoneNumber || task.personnelPhone
         }
         
-        console.log('转换后的甘特图任务:', ganttTask)
+        // console.log('转换后的甘特图任务:', ganttTask)
         return ganttTask
       } catch (error) {
-        console.error('任务数据转换失败:', task, error)
+        // console.error('任务数据转换失败:', task, error)
         return null
       }
     },
@@ -1709,7 +2016,7 @@ export default {
         }
       })
       
-      this.$message.info('按ESC键或点击退出全屏按钮可退出全屏模式')
+      this.addStatusMessage('按ESC键或点击退出全屏按钮可退出全屏模式', 'info')
     },
     
     /**
@@ -1718,14 +2025,60 @@ export default {
     exitFullScreen() {
       this.isFullScreen = false
       document.body.classList.remove('gantt-fullscreen')
-      
+
       this.$nextTick(() => {
         if (this.ganttInstance) {
           gantt.setSizes()
         }
       })
-      
-      this.$message.success('已退出全屏模式')
+
+      this.addStatusMessage('已退出全屏模式', 'success')
+    },
+
+    /**
+     * 切换整合区域的折叠状态（统计信息和控制面板一起控制）
+     */
+    toggleIntegratedCollapse() {
+      this.isIntegratedCollapsed = !this.isIntegratedCollapsed
+
+      // 添加状态消息反馈
+      const message = this.isIntegratedCollapsed
+        ? '控制面板和统计信息已收起'
+        : '控制面板和统计信息已展开'
+      this.addStatusMessage(message, 'info', 2000)
+
+      // 延迟调整甘特图大小，确保动画完成
+      this.$nextTick(() => {
+        setTimeout(() => {
+          if (this.ganttInstance) {
+            gantt.setSizes()
+          }
+        }, 300) // 等待折叠动画完成
+      })
+    },
+
+    /**
+     * 切换甘特图主体区域的折叠状态
+     */
+    toggleGanttCollapse() {
+      this.isGanttCollapsed = !this.isGanttCollapsed
+
+      // 添加状态消息反馈
+      const message = this.isGanttCollapsed
+        ? '甘特图已收起，节省页面空间'
+        : '甘特图已展开'
+      this.addStatusMessage(message, 'info', 2000)
+
+      // 如果展开甘特图，需要延迟调整大小
+      if (!this.isGanttCollapsed) {
+        this.$nextTick(() => {
+          setTimeout(() => {
+            if (this.ganttInstance) {
+              gantt.setSizes()
+            }
+          }, 300) // 等待展开动画完成
+        })
+      }
     },
     
     /**
@@ -1737,20 +2090,32 @@ export default {
           totalTasks: 0,
           inProgressTasks: 0,
           completedTasks: 0,
+          overdueTasks: 0,
           workloadPercentage: 0
         }
         return
       }
-      
+
       const totalTasks = taskData.length
       const inProgressTasks = taskData.filter(task => task.dispatchStatus === 'IN_PROGRESS').length
       const completedTasks = taskData.filter(task => task.dispatchStatus === 'COMPLETED').length
+
+      // 计算延期任务：预计结束时间小于当前时间但状态不是已完成的任务
+      const currentTime = new Date()
+      const overdueTasks = taskData.filter(task => {
+        if (task.dispatchStatus === 'COMPLETED') return false
+        if (!task.planEndTime) return false
+        const planEndTime = new Date(task.planEndTime)
+        return planEndTime < currentTime
+      }).length
+
       const workloadPercentage = Math.round((inProgressTasks / totalTasks) * 100)
-      
+
       this.taskStatistics = {
         totalTasks,
         inProgressTasks,
         completedTasks,
+        overdueTasks,
         workloadPercentage
       }
     },
@@ -1790,6 +2155,8 @@ export default {
      */
     refreshGantt() {
       if (this.ganttInstance) {
+        this.addStatusMessage('正在刷新甘特图...', 'info', 2000)
+
         this.$nextTick(() => {
           // 重新设置甘特图大小
           gantt.setSizes()
@@ -1803,8 +2170,22 @@ export default {
           } else {
             this.updateGanttData([])
           }
+
+          this.addStatusMessage('甘特图刷新完成', 'success', 3000)
         })
       }
+    },
+
+    /**
+     * 设置当前任务ID并重新加载数据
+     * @param {String} taskCode - 任务编码
+     */
+    async setCurrentTask(taskCode) {
+      // console.log('甘特图组件设置新任务ID:', taskCode)
+
+      // 直接重新加载数据，组件会根据新的taskId（通过prop传递）获取数据
+      // 由于taskId是通过prop传递的，我们直接调用loadGanttData让它重新获取数据
+      await this.loadGanttData()
     }
   }
 }
@@ -1816,66 +2197,333 @@ export default {
   border-radius: 4px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   padding: 16px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden; // 父容器隐藏溢出
 }
 
-.gantt-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-  
-  h3 {
-    margin: 0;
-    color: #303133;
-    font-size: 16px;
-    font-weight: 600;
+// 超紧凑工具栏样式 - 最大化空间利用
+.gantt-compact-toolbar {
+  margin-bottom: 6px;
+
+  .toolbar-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    height: 32px;
+    background: linear-gradient(135deg, #6c7ae0 0%, #7b68ee 100%);
+    border-radius: 4px;
+    color: white;
+    font-size: 12px;
+
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      i {
+        font-size: 14px;
+        color: #fff;
+      }
+
+      .toolbar-title {
+        font-weight: 600;
+        font-size: 13px;
+      }
+
+      .quick-stats {
+        padding: 1px 6px;
+        background: rgba(255, 255, 255, 0.15);
+        border-radius: 8px;
+        font-size: 10px;
+        white-space: nowrap;
+
+        &.progress {
+          background: rgba(103, 194, 58, 0.8);
+        }
+      }
+    }
+
+    .toolbar-center {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      .view-controls {
+        .el-button--mini {
+          padding: 2px 6px;
+          font-size: 10px;
+          min-width: 20px;
+        }
+      }
+
+      .display-controls {
+        .el-button--mini {
+          padding: 2px 4px;
+          min-width: 20px;
+        }
+      }
+
+      > .el-button--mini {
+        padding: 2px 6px;
+        font-size: 10px;
+      }
+    }
+
+    .toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+
+      .compact-stat {
+        padding: 1px 4px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 6px;
+        font-size: 10px;
+        white-space: nowrap;
+
+        &.workload {
+          background: rgba(230, 162, 60, 0.8);
+        }
+      }
+
+      .collapse-toggle {
+        padding: 2px;
+        min-width: 20px;
+        color: rgba(255, 255, 255, 0.8);
+
+        &:hover {
+          color: white;
+          background: rgba(255, 255, 255, 0.1);
+        }
+      }
+    }
   }
 }
 
-.gantt-controls {
-  display: flex;
-  gap: 10px;
-  align-items: center;
+// 保留原有的独立样式（用于全屏模式等特殊情况）
+.gantt-header {
+  margin-bottom: 16px;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  background-color: #fff;
+
+  .gantt-title-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background-color: #fafafa;
+    border-bottom: 1px solid #e4e7ed;
+    border-radius: 4px 4px 0 0;
+
+    .title-left h3 {
+      margin: 0;
+      color: #303133;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .header-collapse-btn {
+      padding: 4px 8px;
+      font-size: 12px;
+      color: #606266;
+      transition: all 0.2s;
+
+      &:hover {
+        color: #409eff;
+        background-color: #ecf5ff;
+      }
+
+      .el-icon-arrow-up,
+      .el-icon-arrow-down {
+        margin-right: 4px;
+      }
+    }
+  }
+
+  .gantt-controls {
+    padding: 12px 16px;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+  }
+
+  // 收起状态下的样式
+  &.collapsed {
+    .gantt-title-bar {
+      border-radius: 4px;
+      border-bottom: none;
+    }
+  }
 }
+
+// 移除重复的gantt-controls样式，已在gantt-header中定义
+
 
 .gantt-status-info {
   margin-bottom: 16px;
-  padding: 16px;
   background-color: #f5f7fa;
   border-radius: 4px;
-  
-  .stat-item {
-    text-align: center;
-    
-    .stat-title {
+  border: 1px solid #e4e7ed;
+  transition: all 0.3s ease;
+
+  .stats-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background-color: #fafafa;
+    border-bottom: 1px solid #e4e7ed;
+    border-radius: 4px 4px 0 0;
+
+    .stats-title {
       font-size: 14px;
-      color: #909399;
-      margin-bottom: 8px;
-    }
-    
-    .stat-value {
-      font-size: 24px;
       font-weight: 600;
       color: #303133;
+      display: flex;
+      align-items: center;
+
+      i {
+        margin-right: 6px;
+        color: #409eff;
+      }
+    }
+
+    .collapse-btn {
+      padding: 4px 8px;
+      font-size: 12px;
+      color: #606266;
+      transition: all 0.2s;
+
+      &:hover {
+        color: #409eff;
+        background-color: #ecf5ff;
+      }
+
+      .el-icon-arrow-up,
+      .el-icon-arrow-down {
+        margin-right: 4px;
+      }
+    }
+  }
+
+  .stats-content {
+    padding: 16px;
+
+    .stat-item {
+      text-align: center;
+
+      .stat-title {
+        font-size: 14px;
+        color: #909399;
+        margin-bottom: 8px;
+      }
+
+      .stat-value {
+        font-size: 24px;
+        font-weight: 600;
+        color: #303133;
+      }
+    }
+  }
+
+  // 收起状态下的样式
+  &.collapsed {
+    .stats-header {
+      border-radius: 4px;
+      border-bottom: none;
+    }
+  }
+}
+
+// 甘特图主体区域样式
+.gantt-main-section {
+  margin-bottom: 16px;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  background-color: #fff;
+
+  .gantt-main-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background-color: #fafafa;
+    border-bottom: 1px solid #e4e7ed;
+    border-radius: 4px 4px 0 0;
+
+    .main-title {
+      h4 {
+        margin: 0;
+        color: #303133;
+        font-size: 15px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+
+        i {
+          margin-right: 8px;
+          color: #67c23a;
+        }
+      }
+    }
+
+    .main-header-right {
+      .gantt-collapse-btn {
+        padding: 6px 12px;
+        font-size: 12px;
+        color: #606266;
+        transition: all 0.2s;
+        border-radius: 4px;
+
+        &:hover {
+          color: #67c23a;
+          background-color: #f0f9ff;
+        }
+
+        .el-icon-arrow-up,
+        .el-icon-arrow-down {
+          margin-right: 4px;
+        }
+      }
+    }
+  }
+
+  .gantt-main-content {
+    padding: 0;
+    width: 100%;
+  }
+
+  // 收起状态下的样式
+  &.collapsed {
+    .gantt-main-header {
+      border-radius: 4px;
+      border-bottom: none;
     }
   }
 }
 
 .gantt-container {
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
-  overflow: hidden;
-  position: relative;
+  height: 500px; // 固定高度，防止水平滚动条被推出可视区域
   width: 100%;
-  height: 450px;
-  display: block;
-  
+  border: 1px solid #e6ebf5;
+  border-radius: 4px;
+  overflow: auto; // 甘特图容器允许滚动
+  position: relative;
+  margin: 8px 0 30px 0; // 增加底部边距，为水平滚动条留出空间
+  box-sizing: border-box;
+  z-index: 1; // 设置较低的z-index，确保滚动条不被遮挡
+
   #gantt_here {
-    width: 100% !important;
-    height: 450px !important;
-    min-height: 450px;
-    display: block;
+    width: 100%;
+    height: 480px; // 固定高度，比容器小20px，确保滚动条可见
+    min-width: 1200px; // 进一步增加最小宽度，强制显示水平滚动条
     position: relative;
+    overflow: auto; // 确保甘特图内部也可以滚动
+    // 确保甘特图内容不会遮挡滚动条
+    padding-bottom: 20px; // 增加底部内边距，为水平滚动条预留空间
   }
 }
 
@@ -1945,14 +2593,17 @@ export default {
 }
 
 .gantt-legend {
-  margin-top: 16px;
+  margin: 16px; // 与甘特图容器保持一致的内边距
   padding: 12px;
   background-color: #f5f7fa;
   border-radius: 4px;
+  border-top: 1px solid #e4e7ed; // 添加顶部边框与甘特图分隔
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  z-index: 0; // 设置较低的z-index，确保不遮挡滚动条
+  position: relative; // 明确定位方式
   
   .legend-title {
     font-weight: 600;
@@ -1987,17 +2638,95 @@ export default {
   overflow: hidden;
 }
 
-// 响应式布局
+// 响应式布局优化
 @media (max-width: 768px) {
+  // 甘特图整合头部的移动端适配
+  .gantt-integrated-header {
+    margin-bottom: 8px;
+
+    .integrated-title-bar {
+      padding: 6px 12px;
+      min-height: 36px;
+
+      .title-section {
+        gap: 8px;
+
+        .title-stats {
+          .stat-chip {
+            font-size: 10px;
+            padding: 1px 6px;
+          }
+        }
+      }
+
+      .title-actions {
+        .toggle-btn {
+          font-size: 10px;
+          padding: 3px 6px;
+        }
+      }
+    }
+
+    .integrated-content {
+      .compact-controls {
+        padding: 6px 12px;
+        gap: 12px;
+        flex-direction: column;
+        align-items: flex-start;
+
+        .control-group {
+          width: 100%;
+          justify-content: space-between;
+
+          .group-label {
+            font-size: 11px;
+          }
+
+          .el-button--mini {
+            padding: 2px 4px;
+            font-size: 10px;
+          }
+        }
+
+        .compact-stats {
+          width: 100%;
+          margin-left: 0;
+          justify-content: flex-start;
+
+          .stat-item {
+            font-size: 10px;
+            padding: 1px 4px;
+          }
+        }
+      }
+    }
+  }
+
+  // 保留原有样式
   .gantt-header {
     flex-direction: column;
     align-items: flex-start;
     gap: 10px;
   }
-  
+
   .gantt-controls {
     width: 100%;
     justify-content: flex-end;
+  }
+}
+
+// 小屏幕进一步优化
+@media (max-width: 480px) {
+  .gantt-integrated-header {
+    .integrated-content {
+      .compact-controls {
+        .control-group {
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 4px;
+        }
+      }
+    }
   }
 }
 </style>
@@ -2250,9 +2979,197 @@ export default {
 .gantt_layout_content::-webkit-scrollbar-thumb {
   background-color: #c1c1c1;
   border-radius: 4px;
+
+  &:hover {
+    background-color: #a1a1a1;
+  }
 }
 
 .gantt_layout_content::-webkit-scrollbar-track {
   background-color: transparent;
+}
+
+// 甘特图主要容器滚动条（确保甘特图本身的滚动条可见）
+:global(.gantt_container),
+:global(.gantt_task_bg),
+:global(.gantt_data_area),
+:global(.gantt_grid_data),
+:global(.gantt_task_data) {
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: #c1c1c1;
+    border-radius: 4px;
+
+    &:hover {
+      background-color: #a1a1a1;
+    }
+  }
+
+  &::-webkit-scrollbar-track {
+    background-color: #f5f5f5;
+  }
+}
+
+// 确保甘特图的所有滚动元素都有滚动条
+:global(#gantt_here) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #c1c1c1 #f5f5f5;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #c1c1c1;
+    border-radius: 4px;
+
+    &:hover {
+      background-color: #a1a1a1;
+    }
+  }
+
+  *::-webkit-scrollbar-track {
+    background-color: #f5f5f5;
+  }
+}
+
+// 强制显示甘特图滚动条，解决遮挡问题
+:global(.gantt_container) {
+  overflow: auto !important; // 改为auto以显示滚动条
+  overflow-x: auto !important; // 强制显示水平滚动条
+  overflow-y: auto !important; // 强制显示垂直滚动条
+
+  ::-webkit-scrollbar {
+    width: 16px !important;  // 增加滚动条宽度，更易见
+    height: 16px !important; // 增加滚动条高度，更易见
+    z-index: 10000 !important;
+    display: block !important; // 强制显示
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: #409EFF !important;
+    border-radius: 8px !important;
+    border: 2px solid #ffffff !important;
+    min-width: 20px !important; // 最小宽度
+    min-height: 20px !important; // 最小高度
+
+    &:hover {
+      background-color: #337ecc !important;
+    }
+  }
+
+  ::-webkit-scrollbar-track {
+    background-color: #e4e7ed !important;
+    border-radius: 8px !important;
+  }
+
+  ::-webkit-scrollbar-corner {
+    background-color: #e4e7ed !important;
+  }
+}
+
+// 确保甘特图水平滚动条区域可见
+:global(.gantt_hor_scroll) {
+  z-index: 10000 !important;
+  height: 20px !important;
+  background-color: #f5f5f5 !important;
+}
+
+// 确保甘特图垂直滚动条区域可见
+:global(.gantt_ver_scroll) {
+  z-index: 10000 !important;
+  width: 20px !important;
+  background-color: #f5f5f5 !important;
+}
+
+// 甘特图统计区域样式
+.gantt-statistics-section {
+  margin-bottom: 8px;
+
+  .stats-container {
+    padding: 0 4px;
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+
+      .stat-card {
+        display: flex;
+        align-items: center;
+        padding: 8px 12px;
+        background: white;
+        border-radius: 6px;
+        border: 1px solid #e4e7ed;
+        transition: all 0.3s ease;
+        min-height: 60px;
+
+        &:hover {
+          border-color: #c0c4cc;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .stat-icon {
+          margin-right: 12px;
+          width: 36px;
+          height: 36px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 50%;
+          font-size: 18px;
+          color: white;
+        }
+
+        .stat-content {
+          flex: 1;
+
+          .stat-value {
+            font-size: 20px;
+            font-weight: 700;
+            margin-bottom: 2px;
+            color: #303133;
+          }
+
+          .stat-label {
+            font-size: 12px;
+            color: #909399;
+            font-weight: 500;
+          }
+        }
+
+        &.total {
+          .stat-icon {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+          }
+        }
+
+        &.completed {
+          .stat-icon {
+            background: linear-gradient(135deg, #67C23A 0%, #85CE61 100%);
+          }
+        }
+
+        &.progress {
+          .stat-icon {
+            background: linear-gradient(135deg, #409EFF 0%, #66B1FF 100%);
+          }
+        }
+
+        &.overdue {
+          .stat-icon {
+            background: linear-gradient(135deg, #F56C6C 0%, #F78989 100%);
+          }
+        }
+      }
+    }
+  }
 }
 </style>
