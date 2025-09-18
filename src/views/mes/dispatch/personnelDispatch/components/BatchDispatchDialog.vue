@@ -333,9 +333,11 @@ import {
 } from "@/api/mes/dispatch/personnelDispatch";
 
 import IntelligentDistributor from '@/utils/IntelligentDistributor'
+import { fullApiMixin } from '@/mixins/api'
 
 export default {
   name: "BatchDispatchDialog",
+  mixins: [fullApiMixin],
   data() {
     return {
       visible: false,

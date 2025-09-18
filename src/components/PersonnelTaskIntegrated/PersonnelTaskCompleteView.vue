@@ -108,6 +108,15 @@
             <span v-if="canBatchReportCount > 0" class="can-report-count">
               ({{ canBatchReportCount }} 张可报工)
             </span>
+            <span v-if="canBatchDispatchCount > 0" class="can-dispatch-count">
+              ({{ canBatchDispatchCount }} 张可派工)
+            </span>
+            <!-- 批量派工确认统计 - 暂时隐藏 -->
+            <!-- 
+            <span v-if="canBatchConfirmCount > 0" class="can-confirm-count">
+              ({{ canBatchConfirmCount }} 张可确认)
+            </span>
+            -->
           </div>
           <div class="batch-buttons">
             <el-button
@@ -137,6 +146,27 @@
             >
               批量报工
             </el-button>
+            <el-button
+              type="primary"
+              size="small"
+              icon="el-icon-s-promotion"
+              :disabled="selectedTickets.length === 0 || canBatchDispatchCount === 0"
+              @click="handleBatchDispatch"
+            >
+              批量派工
+            </el-button>
+            <!-- 批量派工确认按钮 - 暂时隐藏 -->
+            <!-- 
+            <el-button
+              type="info"
+              size="small"
+              icon="el-icon-check"
+              :disabled="selectedTickets.length === 0 || canBatchConfirmCount === 0"
+              @click="handleBatchConfirm"
+            >
+              批量派工确认
+            </el-button>
+            -->
             <el-button
               type="info"
               size="small"
@@ -1154,12 +1184,13 @@ import {
   recallDispatchOrder,
   recallWorkTicket,
   dispatchTask,
-  getWorkTicketsByTaskCode
+  getWorkTicketsByTaskCode,
+  batchConfirmDispatch,
+  batchCreatePersonnelDispatch
 } from '@/api/mes/dispatch/personnelTaskIntegration'
 import { issueSingleTicket } from '@/utils/workTicketIssue'
 import {
   deleteWorkTicket,
-  batchConfirmDispatch,
   workReport,
   batchWorkReport,
   enhancedBatchWorkReport,
@@ -1377,6 +1408,58 @@ export default {
         })
 
         return canReport
+      }).length
+    },
+
+    /**
+     * 计算可批量派工的工票数量
+     */
+    canBatchDispatchCount() {
+      if (!this.selectedTickets || this.selectedTickets.length === 0) {
+        return 0
+      }
+
+      return this.selectedTickets.filter(ticket => {
+        // 可批量派工确认的工票：基于状态判断，不强制要求dispatchId
+        const status = ticket.dispatchStatus || ticket.ticketStatus
+        // 包含多种可派工确认的状态
+        const canDispatch = ['PENDING', 'NOT_ISSUED', 'TICKET_GENERATED', 'DISPATCHED', 'CONFIRMED'].includes(status)
+
+        console.log('🔍 [批量派工确认计算] 工票派工确认状态检查', {
+          ticketId: ticket.ticketId,
+          dispatchId: ticket.dispatchId,
+          dispatchStatus: ticket.dispatchStatus,
+          ticketStatus: ticket.ticketStatus,
+          finalStatus: status,
+          canDispatch: canDispatch
+        })
+
+        return canDispatch
+      }).length
+    },
+
+    /**
+     * 计算可批量派工确认的工票数量
+     */
+    canBatchConfirmCount() {
+      if (!this.selectedTickets || this.selectedTickets.length === 0) {
+        return 0
+      }
+
+      return this.selectedTickets.filter(ticket => {
+        // 可派工确认的工票状态：DISPATCHED (已派工但未确认)
+        const status = ticket.dispatchStatus || ticket.ticketStatus
+        const canConfirm = ['DISPATCHED'].includes(status)
+
+        console.log('🔍 [批量派工确认计算] 工票确认状态检查', {
+          ticketId: ticket.ticketId,
+          dispatchStatus: ticket.dispatchStatus,
+          ticketStatus: ticket.ticketStatus,
+          finalStatus: status,
+          canConfirm: canConfirm
+        })
+
+        return canConfirm
       }).length
     },
 
@@ -1803,10 +1886,14 @@ export default {
 
       const textMap = {
         'PENDING': '待派工',
+        'DISPATCHED': '已派工',
+        'CONFIRMED': '已派工', // CONFIRMED状态视为已派工
         'ISSUED': '已发放',
         'IN_PROGRESS': '执行中',
         'COMPLETED': '已完成',
-        'RECALLED': '已回收'
+        'RECALLED': '已回收',
+        'NOT_ISSUED': '未发放',
+        'TICKET_GENERATED': '已生成工票'
       }
       return textMap[status] || '未知'
     },
@@ -2909,6 +2996,53 @@ export default {
     },
 
     /**
+     * 日期格式转换为 yyyy-MM-dd HH:mm:ss 格式
+     */
+    formatDateToYMDHMS(dateInput) {
+      if (!dateInput) return null
+
+      try {
+        let date
+
+        // 如果已经是Date对象
+        if (dateInput instanceof Date) {
+          date = dateInput
+        }
+        // 如果是字符串格式
+        else if (typeof dateInput === 'string') {
+          // 如果已经是目标格式，直接返回
+          if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(dateInput)) {
+            return dateInput
+          }
+          date = new Date(dateInput)
+        }
+        // 其他类型尝试转换
+        else {
+          date = new Date(dateInput)
+        }
+
+        // 检查Date对象是否有效
+        if (isNaN(date.getTime())) {
+          console.warn('无效的日期:', dateInput)
+          return null
+        }
+
+        // 格式化为 yyyy-MM-dd HH:mm:ss
+        const year = date.getFullYear()
+        const month = String(date.getMonth() + 1).padStart(2, '0')
+        const day = String(date.getDate()).padStart(2, '0')
+        const hours = String(date.getHours()).padStart(2, '0')
+        const minutes = String(date.getMinutes()).padStart(2, '0')
+        const seconds = String(date.getSeconds()).padStart(2, '0')
+
+        return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
+      } catch (error) {
+        console.error('日期格式转换为YMDHMS错误:', error, '原始值:', dateInput)
+        return null
+      }
+    },
+
+    /**
      * 提交工作报工
      */
     async submitWorkReport() {
@@ -3227,6 +3361,45 @@ export default {
     },
 
     /**
+     * 加载指定人员和任务的详细信息
+     * @param {string} personnelId - 人员ID
+     * @param {string} taskId - 任务ID
+     */
+    async loadTaskDetailsByPersonnelAndTask(personnelId, taskId) {
+      try {
+        console.log('🔍 [加载任务详情] 开始加载:', { personnelId, taskId });
+        
+        // 从当前任务数据中查找对应的任务
+        const task = this.allTaskData.find(t => t.taskId === taskId || t.id === taskId);
+        if (task) {
+          // 如果在当前数据中找到任务，直接使用
+          console.log('✅ [任务详情] 从缓存获取:', task);
+          this.currentTaskDetails = task;
+          return task;
+        }
+        
+        // 如果缓存中没有，尝试重新加载任务数据
+        await this.loadTaskData();
+        
+        // 再次查找
+        const refreshedTask = this.allTaskData.find(t => t.taskId === taskId || t.id === taskId);
+        if (refreshedTask) {
+          console.log('✅ [任务详情] 重新加载获取:', refreshedTask);
+          this.currentTaskDetails = refreshedTask;
+          return refreshedTask;
+        }
+        
+        console.warn('⚠️ [任务详情] 未找到指定任务:', { personnelId, taskId });
+        return null;
+        
+      } catch (error) {
+        console.error('❌ [任务详情加载] 异常:', error);
+        this.showStatusMessage('加载任务详情失败', 'error');
+        return null;
+      }
+    },
+
+    /**
      * 刷新任务数据
      */
     refreshTaskData() {
@@ -3450,11 +3623,14 @@ export default {
       const statusColors = {
         'PENDING': '#FFA500', // 橙色 - 待派工
         'DISPATCHED': '#4169E1', // 蓝色 - 已派工
+        'CONFIRMED': '#4169E1', // 蓝色 - 已派工(与DISPATCHED同色)
         'ISSUED': '#E6A23C', // 橙黄色 - 已发放
         'IN_PROGRESS': '#1E90FF', // 亮蓝色 - 执行中
         'COMPLETED': '#32CD32', // 绿色 - 已完成
         'RECALLED': '#F56C6C', // 浅红色 - 已回收
-        'CANCELLED': '#DC143C' // 深红色 - 已取消
+        'CANCELLED': '#DC143C', // 深红色 - 已取消
+        'NOT_ISSUED': '#FFA500', // 橙色 - 未发放
+        'TICKET_GENERATED': '#9C27B0' // 紫色 - 已生成工票
       }
       return statusColors[status] || '#909399' // 默认灰色
     },
@@ -3468,11 +3644,14 @@ export default {
       const statusTexts = {
         'PENDING': '待派工',
         'DISPATCHED': '已派工',
+        'CONFIRMED': '已派工', // CONFIRMED状态视为已派工
         'ISSUED': '已发放',
         'IN_PROGRESS': '执行中',
         'COMPLETED': '已完成',
         'RECALLED': '已回收',
-        'CANCELLED': '已取消'
+        'CANCELLED': '已取消',
+        'NOT_ISSUED': '未发放',
+        'TICKET_GENERATED': '已生成工票'
       }
       return statusTexts[status] || '未知'
     },
@@ -4054,6 +4233,266 @@ export default {
     },
 
     /**
+     * 批量派工
+     */
+    async handleBatchDispatch() {
+      console.log('🎫📦 [批量派工] 批量派工操作开始', {
+        选中工票数量: this.selectedTickets.length,
+        可派工工票数量: this.canBatchDispatchCount,
+        选中工票: this.selectedTickets.map(t => ({
+          ticketId: t.ticketId,
+          taskCode: t.taskCode,
+          status: t.dispatchStatus || t.ticketStatus
+        }))
+      })
+
+      const dispatchableTickets = this.selectedTickets.filter(ticket => {
+        const status = ticket.dispatchStatus || ticket.ticketStatus
+        return ['PENDING', 'NOT_ISSUED', 'TICKET_GENERATED', 'DISPATCHED', 'CONFIRMED'].includes(status)
+      })
+
+      if (dispatchableTickets.length === 0) {
+        this.$message.warning('所选工票中没有可派工的记录')
+        return
+      }
+
+      try {
+        await this.$confirm(`确定要批量派工确认选中的 ${dispatchableTickets.length} 张工票吗？`, '批量派工确认', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        })
+
+        // 构建批量派工确认数据 - 允许没有dispatchId的情况
+        const batchDispatchData = {
+          dispatchList: dispatchableTickets.map((ticket) => {
+            return {
+              dispatchId: ticket.dispatchId || null, // 派工单ID（可能为空）
+              ticketId: ticket.ticketId || null, // 工票ID（可选）
+              confirmQuantity: parseFloat(ticket.planQuantity || 1), // 确认数量
+              planStartTime: this.formatDateToYMDHMS(ticket.planStartTime), // 计划开始时间
+              planEndTime: this.formatDateToYMDHMS(ticket.planEndTime), // 计划结束时间
+              dispatchRemark: `批量派工确认 - 工票${ticket.ticketCode || ticket.dispatchCode || ticket.ticketId}`
+            }
+          }),
+          batchRemark: '人员任务一体化管理页面批量派工确认操作'
+        }
+
+        console.log('=== [前端批量派工确认] 准备发送请求 ===')
+        console.log('[前端批量派工确认] 选中的工票数量:', dispatchableTickets.length)
+        console.log('[前端批量派工确认] 选中的工票详情:', dispatchableTickets.map(t => ({
+          ticketId: t.ticketId,
+          dispatchId: t.dispatchId,
+          ticketCode: t.ticketCode,
+          dispatchStatus: t.dispatchStatus,
+          ticketStatus: t.ticketStatus,
+          planQuantity: t.planQuantity,
+          planStartTime: t.planStartTime,
+          planEndTime: t.planEndTime
+        })))
+        console.log('[前端批量派工确认] 构建的请求数据:', JSON.stringify(batchDispatchData, null, 2))
+
+        // 调用批量派工确认API
+        console.log('[前端批量派工确认] 开始调用后端API: /mes/dispatch/work-ticket/batch-confirm-dispatch')
+        const response = await batchConfirmDispatch(batchDispatchData)
+        console.log('[前端批量派工] 收到后端响应:', JSON.stringify(response, null, 2))
+        
+        if (response.code === 200) {
+          const result = response.data || response
+          const successCount = result.successCount || dispatchableTickets.length
+          const failCount = result.failCount || 0
+          
+          console.log('[前端批量派工确认] 处理后端响应结果:', {
+            successCount,
+            failCount,
+            total: result.total,
+            successList: result.successList,
+            failList: result.failList
+          })
+          
+          if (failCount === 0) {
+            this.$message.success(`批量派工确认成功！已确认 ${successCount} 张工票`)
+            this.showStatusMessage(`批量派工确认成功：${successCount} 张工票`, 'success')
+          } else if (successCount === 0) {
+            // 全部失败 - 分析失败原因
+            let errorMsg = `批量派工确认失败：${failCount}个派工单全部失败`
+            if (result.failList && result.failList.length > 0) {
+              const firstError = result.failList[0]
+              if (firstError && firstError.message) {
+                errorMsg += ` (${firstError.message})`
+              }
+            }
+            this.$message.error(errorMsg)
+            this.showStatusMessage(errorMsg, 'error')
+          } else {
+            // 部分成功
+            this.$message.warning(`批量派工确认部分成功：成功 ${successCount} 张，失败 ${failCount} 张`)
+            this.showStatusMessage(`批量派工确认部分成功：成功 ${successCount} 张，失败 ${failCount} 张`, 'warning')
+          }
+          
+          // 高效更新：根据成功的派工单ID直接更新表格数据状态
+          this.updateTicketStatusesAfterBatchDispatch(result.successList, result.failList)
+        } else {
+          throw new Error(response.msg || '批量派工确认失败')
+        }
+
+        console.log('✅ [批量派工] 批量派工完成', {
+          处理人员数量: dispatchableTickets.length,
+          派工人员: dispatchableTickets.map(t => ({
+            personnelId: t.personnelId,
+            personnelName: t.personnelName,
+            taskCode: t.taskCode
+          }))
+        })
+
+        // 清空选择
+        this.clearSelection()
+      } catch (error) {
+        if (error !== 'cancel') {
+          console.error('💥 [批量派工] 批量派工操作异常', error)
+          this.showStatusMessage('批量派工操作失败', 'error')
+        } else {
+          console.log('🚫 [批量派工] 用户取消批量派工')
+        }
+      }
+    },
+
+    /**
+     * 批量派工确认后高效更新表格数据状态
+     * @param {Array} successList - 成功的派工单列表
+     * @param {Array} failList - 失败的派工单列表
+     */
+    updateTicketStatusesAfterBatchDispatch(successList, failList) {
+      console.log('🔄 [状态更新] 开始高效更新表格数据状态', {
+        成功列表: successList,
+        失败列表: failList
+      })
+
+      // 更新成功的工票状态为 CONFIRMED
+      if (successList && successList.length > 0) {
+        successList.forEach(successItem => {
+          const dispatchId = successItem.dispatchId
+          const ticketId = successItem.ticketId
+          
+          // 在 allTaskData 中查找并更新对应的工票
+          this.allTaskData.forEach(task => {
+            if ((dispatchId && task.dispatchId === dispatchId) || 
+                (ticketId && task.ticketId === ticketId)) {
+              // 更新状态为已确认
+              task.dispatchStatus = 'CONFIRMED'
+              console.log('✅ [状态更新] 工票状态已更新', {
+                ticketId: task.ticketId,
+                dispatchId: task.dispatchId,
+                旧状态: task.dispatchStatus,
+                新状态: 'CONFIRMED'
+              })
+            }
+          })
+          
+          // 同时更新 displayTaskList
+          this.displayTaskList.forEach(task => {
+            if ((dispatchId && task.dispatchId === dispatchId) || 
+                (ticketId && task.ticketId === ticketId)) {
+              task.dispatchStatus = 'CONFIRMED'
+            }
+          })
+        })
+      }
+
+      // 记录失败的工票（状态保持不变，但可以在控制台看到失败信息）
+      if (failList && failList.length > 0) {
+        failList.forEach(failItem => {
+          console.log('❌ [状态更新] 派工确认失败', {
+            dispatchId: failItem.dispatchId,
+            ticketId: failItem.ticketId,
+            错误信息: failItem.message
+          })
+        })
+      }
+
+      // 强制更新表格显示
+      this.$forceUpdate()
+      
+      console.log('✅ [状态更新] 表格数据状态更新完成')
+    },
+
+    /**
+     * 批量派工确认
+     */
+    async handleBatchConfirm() {
+      console.log('🎫✅ [批量派工确认] 批量派工确认操作开始', {
+        选中工票数量: this.selectedTickets.length,
+        可确认工票数量: this.canBatchConfirmCount,
+        选中工票: this.selectedTickets.map(t => ({
+          ticketId: t.ticketId,
+          taskCode: t.taskCode,
+          status: t.dispatchStatus || t.ticketStatus
+        }))
+      })
+
+      const confirmableTickets = this.selectedTickets.filter(ticket => {
+        const status = ticket.dispatchStatus || ticket.ticketStatus
+        return ['DISPATCHED'].includes(status)
+      })
+
+      if (confirmableTickets.length === 0) {
+        this.$message.warning('所选工票中没有可确认的已派工记录')
+        return
+      }
+
+      try {
+        // 构建批量确认数据
+        const batchConfirmData = {
+          dispatchList: confirmableTickets.map(ticket => ({
+            dispatchId: ticket.dispatchId || ticket.ticketId,
+            ticketId: ticket.ticketId,
+            confirmQuantity: ticket.planQuantity || 1,
+            planStartTime: new Date().toISOString().slice(0, 19).replace('T', ' '),
+            planEndTime: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' '),
+            dispatchRemark: '批量派工确认'
+          })),
+          batchRemark: '批量派工确认操作'
+        }
+
+        console.log('📝 [批量派工确认] 准备发送确认数据', batchConfirmData)
+
+        // 调用批量派工确认API
+        const response = await batchConfirmDispatch(batchConfirmData)
+        
+        if (response.code === 200) {
+          const result = response.data || response
+          const successCount = result.successCount || confirmableTickets.length
+          const failCount = result.failCount || 0
+          
+          if (failCount === 0) {
+            this.$message.success(`批量派工确认成功！已确认 ${successCount} 张工票`)
+            this.showStatusMessage(`批量派工确认成功：${successCount} 张工票`, 'success')
+          } else {
+            this.$message.warning(`批量派工确认部分成功：成功 ${successCount} 张，失败 ${failCount} 张`)
+            this.showStatusMessage(`批量派工确认部分成功：成功 ${successCount} 张，失败 ${failCount} 张`, 'warning')
+          }
+        } else {
+          throw new Error(response.msg || '批量派工确认失败')
+        }
+
+        // 刷新数据
+        await this.loadTaskData()
+        
+        // 清空选择
+        this.clearSelection()
+        
+      } catch (error) {
+        if (error !== 'cancel') {
+          console.error('💥 [批量派工确认] 批量派工确认操作异常', error)
+          this.$message.error(`批量派工确认失败：${error.message || '未知错误'}`)
+          this.showStatusMessage('批量派工确认操作失败', 'error')
+        } else {
+          console.log('🚫 [批量派工确认] 用户取消批量派工确认')
+        }
+      }
+    },
+
+    /**
      * 批量发放工票
      */
     handleBatchIssue() {
@@ -4625,7 +5064,17 @@ export default {
     handleBatchReportSuccess(result) {
       console.log('🔄 [处理批量报工结果] 开始处理:', result);
 
-      const { successCount, failureCount, totalCount, allSuccess, failures, message, processingTimeMs } = result;
+      // 兼容不同的返回数据格式
+      let processedResult;
+      if (result.batchId || result.successResponses || result.failures || (result.totalCount !== undefined && result.successCount !== undefined)) {
+        // 新格式：BatchWorkReportResponse格式，包含 batchId, successResponses, failures 等字段
+        processedResult = this.processBatchResultNewFormat(result);
+      } else {
+        // 旧格式：直接包含统计字段
+        processedResult = this.processBatchResultOldFormat(result);
+      }
+
+      const { successCount, failureCount, totalCount, allSuccess, failures, message, processingTimeMs, successItems, failureItems } = processedResult;
 
       console.log('📊 [批量报工统计] 处理结果:', {
         总数: totalCount,
@@ -4635,28 +5084,108 @@ export default {
         处理耗时: processingTimeMs + 'ms'
       });
 
+      // 存储批量报工结果，用于UI显示
+      this.batchReportResult = {
+        totalCount,
+        successCount,
+        failureCount,
+        allSuccess,
+        successRate: totalCount > 0 ? Math.round((successCount / totalCount) * 100) : 0,
+        processingTimeMs,
+        failures: failureItems || failures || [],
+        successes: successItems || []
+      };
+
       if (allSuccess || failureCount === 0) {
         this.$message.success(`批量报工全部成功！共处理 ${totalCount} 条记录，耗时 ${processingTimeMs}ms`);
       } else if (successCount > 0) {
         this.$message.warning(`批量报工部分成功！成功 ${successCount} 条，失败 ${failureCount} 条`);
 
         // 显示失败详情
-        if (failures && failures.length > 0) {
-          console.log('❌ [批量报工失败详情]:', failures);
-          this.showBatchErrorDetails(failures);
+        if (this.batchReportResult.failures && this.batchReportResult.failures.length > 0) {
+          console.log('❌ [批量报工失败详情]:', this.batchReportResult.failures);
+          this.showBatchErrorDetails(this.batchReportResult.failures);
         }
       } else {
         this.$message.error(`批量报工全部失败！${message || '请检查数据'}`);
 
         // 显示失败详情
-        if (failures && failures.length > 0) {
-          this.showBatchErrorDetails(failures);
+        if (this.batchReportResult.failures && this.batchReportResult.failures.length > 0) {
+          this.showBatchErrorDetails(this.batchReportResult.failures);
         }
       }
 
-      this.batchWorkReportDialogVisible = false;
+      // 不立即关闭对话框，让用户查看结果
+      // this.batchWorkReportDialogVisible = false;
       this.refreshTicketList();
       this.selectedTickets = [];
+    },
+
+    /**
+     * 处理新格式的批量报工结果 (基于BatchWorkReportResponse.java)
+     * @param {Object} result - 后端返回的原始结果
+     */
+    processBatchResultNewFormat(result) {
+      console.log('📝 [新格式解析] 处理数据:', result);
+      
+      // 根据BatchWorkReportResponse的结构解析数据
+      const totalCount = result.totalCount || 0;
+      const successCount = result.successCount || 0;
+      const failureCount = result.failureCount || 0;
+      const allSuccess = result.allSuccess || false;
+      const processingTimeMs = result.processingTimeMs || 0;
+      
+      // 处理成功的响应列表
+      const successItems = result.successResponses || [];
+      
+      // 处理失败的错误信息列表 - 基于BatchErrorInfo结构
+      const failureItems = result.failures || [];
+      const failures = failureItems.map(failure => ({
+        ticketCode: failure.ticketCode || failure.ticketId || '未知',
+        errorMessage: failure.errorMessage || failure.errorDetail || '未知错误',
+        errorType: failure.errorType || 'UNKNOWN',
+        errorTime: failure.errorTime
+      }));
+      
+      // 处理统计信息
+      const statistics = result.statistics || {};
+      
+      return {
+        totalCount,
+        successCount,
+        failureCount,
+        allSuccess,
+        failures,
+        successItems,
+        failureItems,
+        message: result.message || '批量报工处理完成',
+        processingTimeMs,
+        statistics,
+        batchId: result.batchId,
+        startTime: result.startTime,
+        endTime: result.endTime,
+        successRate: result.successRate || 0
+      };
+    },
+
+    /**
+     * 处理旧格式的批量报工结果
+     * @param {Object} result - 后端返回的原始结果
+     */
+    processBatchResultOldFormat(result) {
+      console.log('📝 [旧格式解析] 处理数据:', result);
+      
+      return {
+        totalCount: result.totalCount || 0,
+        successCount: result.successCount || 0,
+        failureCount: result.failureCount || 0,
+        allSuccess: result.allSuccess || false,
+        failures: result.failures || [],
+        successItems: result.successes || [],
+        failureItems: result.failures || [],
+        message: result.message || result.msg,
+        processingTimeMs: result.processingTimeMs || result.duration || 0
+      };
     },
 
     /**
@@ -4707,6 +5236,33 @@ export default {
         items: []
       };
       this.batchReportableTickets = [];
+      this.batchReportResult = null; // 清空结果显示
+    },
+
+    /**
+     * 处理批量对话框关闭事件
+     */
+    handleBatchDialogClose(done) {
+      if (this.batchReportSubmitting) {
+        this.$message.warning('批量报工正在进行中，请稍候...');
+        return;
+      }
+      
+      if (this.batchReportResult) {
+        this.$confirm('确认关闭批量报工对话框？已完成的操作结果将被清空。', '提示', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        }).then(() => {
+          this.closeBatchWorkReportDialog();
+          done();
+        }).catch(() => {
+          // 取消关闭
+        });
+      } else {
+        this.closeBatchWorkReportDialog();
+        done();
+      }
     },
 
     /**

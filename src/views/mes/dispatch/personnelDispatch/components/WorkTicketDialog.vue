@@ -267,9 +267,11 @@
 
 <script>
 import { getWorkTicket, generateWorkTicket } from "@/api/mes/dispatch/personnelDispatch";
+import { fullApiMixin } from '@/mixins/api'
 
 export default {
   name: "WorkTicketDialog",
+  mixins: [fullApiMixin],
   data() {
     return {
       visible: false,

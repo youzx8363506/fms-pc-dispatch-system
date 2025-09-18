@@ -72,13 +72,73 @@
         </div>
       </div>
 
+      <!-- 批量操作按钮区域 -->
+      <div class="batch-operations" v-if="selectedTasks.length > 0">
+        <el-alert
+          :title="`已选择 ${selectedTasks.length} 个任务`"
+          type="info"
+          :closable="false"
+          style="margin-bottom: 10px;"
+        >
+          <template slot="default">
+            <div class="batch-buttons">
+              <el-button 
+                type="primary" 
+                size="small" 
+                icon="el-icon-s-promotion"
+                @click="openBatchDispatchDialog"
+                :disabled="!canBatchDispatch"
+              >
+                批量派工
+              </el-button>
+              <el-button 
+                type="success" 
+                size="small" 
+                icon="el-icon-document"
+                @click="batchIssue"
+                :disabled="!canBatchIssue"
+              >
+                批量发放
+              </el-button>
+              <el-button 
+                type="warning" 
+                size="small" 
+                icon="el-icon-refresh-left"
+                @click="batchRecover"
+                :disabled="!canBatchRecover"
+              >
+                批量回收
+              </el-button>
+              <el-button 
+                type="info" 
+                size="small" 
+                icon="el-icon-check"
+                @click="openBatchConfirmDialog"
+                :disabled="!canBatchConfirm"
+              >
+                批量派工确认
+              </el-button>
+              <el-button 
+                size="small" 
+                @click="clearSelection"
+              >
+                清空选择
+              </el-button>
+            </div>
+          </template>
+        </el-alert>
+      </div>
+
       <!-- 任务详情表格 -->
       <el-table
+        ref="taskTable"
         :data="taskDetailsList"
         border
         size="small"
         height="300"
+        @selection-change="handleSelectionChange"
       >
+        <el-table-column type="selection" width="55" />
         <el-table-column prop="taskCode" label="工票编号" width="140" />
         <el-table-column prop="startTime" label="开始时间" width="100" />
         <el-table-column prop="endTime" label="结束时间" width="100" />
@@ -111,12 +171,312 @@
         </el-table-column>
       </el-table>
     </div>
+
+    <!-- 批量派工对话框 -->
+    <el-dialog
+      title="批量派工"
+      :visible.sync="batchDispatchDialogVisible"
+      width="80%"
+      :close-on-click-modal="false"
+      @close="closeBatchDispatchDialog"
+    >
+      <div class="batch-dispatch-content">
+        <div class="selected-tasks-info">
+          <el-alert
+            :title="`准备为 ${selectedTasks.length} 个任务进行批量派工`"
+            type="info"
+            :closable="false"
+            style="margin-bottom: 15px;"
+          />
+          
+          <!-- 选中任务列表 -->
+          <el-collapse v-model="activeCollapse" style="margin-bottom: 15px;">
+            <el-collapse-item title="查看选中的任务" name="selectedTasks">
+              <el-table :data="selectedTasks" size="mini" max-height="200">
+                <el-table-column prop="taskCode" label="工票编号" width="120" />
+                <el-table-column prop="workorderCode" label="工单编号" width="120" />
+                <el-table-column prop="productName" label="产品" width="100" />
+                <el-table-column prop="processName" label="工序" width="100" />
+                <el-table-column prop="planQuantity" label="数量" width="80" />
+                <el-table-column prop="status" label="状态" width="80">
+                  <template slot-scope="{ row }">
+                    <el-tag :type="getStatusTagType(row.status)" size="mini">
+                      {{ getStatusText(row.status) }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </el-collapse-item>
+          </el-collapse>
+        </div>
+
+        <!-- 批量派工表单 -->
+        <el-form
+          ref="batchDispatchForm"
+          :model="batchDispatchForm"
+          :rules="batchDispatchRules"
+          label-width="120px"
+          size="small"
+        >
+          <el-row :gutter="20">
+            <el-col :span="12">
+              <el-form-item label="工作中心" prop="workCenterId">
+                <el-select
+                  v-model="batchDispatchForm.workCenterId"
+                  placeholder="请选择工作中心"
+                  style="width: 100%;"
+                  @change="onWorkCenterChange"
+                >
+                  <el-option
+                    v-for="center in workCenterList"
+                    :key="center.workCenterId"
+                    :label="center.workCenterName"
+                    :value="center.workCenterId"
+                  />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="班组" prop="teamId">
+                <el-select
+                  v-model="batchDispatchForm.teamId"
+                  placeholder="请选择班组"
+                  style="width: 100%;"
+                  @change="onTeamChange"
+                >
+                  <el-option
+                    v-for="team in teamList"
+                    :key="team.teamId"
+                    :label="team.teamName"
+                    :value="team.teamId"
+                  />
+                </el-select>
+              </el-form-item>
+            </el-col>
+          </el-row>
+          
+          <el-form-item label="人员选择" prop="personnelIds">
+            <el-transfer
+              v-model="batchDispatchForm.personnelIds"
+              :data="personnelTransferData"
+              :titles="['可选人员', '已选人员']"
+              :props="{
+                key: 'personnelId',
+                label: 'displayName',
+                disabled: 'disabled'
+              }"
+              style="text-align: left; display: inline-block"
+            />
+          </el-form-item>
+          
+          <el-row :gutter="20">
+            <el-col :span="12">
+              <el-form-item label="计划开始时间" prop="planStartTime">
+                <el-date-picker
+                  v-model="batchDispatchForm.planStartTime"
+                  type="datetime"
+                  placeholder="选择开始时间"
+                  style="width: 100%;"
+                  format="yyyy-MM-dd HH:mm:ss"
+                  value-format="yyyy-MM-dd HH:mm:ss"
+                />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="计划结束时间" prop="planEndTime">
+                <el-date-picker
+                  v-model="batchDispatchForm.planEndTime"
+                  type="datetime"
+                  placeholder="选择结束时间"
+                  style="width: 100%;"
+                  format="yyyy-MM-dd HH:mm:ss"
+                  value-format="yyyy-MM-dd HH:mm:ss"
+                />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          
+          <el-form-item label="设备选择">
+            <el-select
+              v-model="batchDispatchForm.machineryId"
+              placeholder="请选择设备（可选）"
+              style="width: 100%;"
+              clearable
+            >
+              <el-option
+                v-for="machine in equipmentList"
+                :key="machine.machineryId"
+                :label="machine.machineName"
+                :value="machine.machineryId"
+              />
+            </el-select>
+          </el-form-item>
+          
+          <el-form-item label="派工备注">
+            <el-input
+              v-model="batchDispatchForm.dispatchRemark"
+              type="textarea"
+              :rows="3"
+              placeholder="请输入批量派工备注信息"
+              maxlength="200"
+              show-word-limit
+            />
+          </el-form-item>
+        </el-form>
+      </div>
+
+      <div slot="footer" class="dialog-footer">
+        <el-button @click="closeBatchDispatchDialog">取消</el-button>
+        <el-button
+          type="primary"
+          @click="confirmBatchDispatch"
+          :loading="batchDispatchLoading"
+        >
+          确认批量派工
+        </el-button>
+      </div>
+    </el-dialog>
+
+    <!-- 批量派工确认对话框 -->
+    <el-dialog
+      title="批量派工确认"
+      :visible.sync="batchConfirmDialogVisible"
+      width="70%"
+      :close-on-click-modal="false"
+      @close="closeBatchConfirmDialog"
+    >
+      <div class="batch-confirm-content">
+        <div class="selected-tasks-info">
+          <el-alert
+            :title="`准备确认 ${selectedTasks.length} 个派工任务`"
+            type="warning"
+            :closable="false"
+            style="margin-bottom: 15px;"
+          />
+          
+          <!-- 选中任务列表 -->
+          <el-collapse v-model="activeConfirmCollapse" style="margin-bottom: 15px;">
+            <el-collapse-item title="查看待确认的任务" name="selectedTasks">
+              <el-table :data="selectedTasks" size="mini" max-height="200">
+                <el-table-column prop="taskCode" label="工票编号" width="120" />
+                <el-table-column prop="workorderCode" label="工单编号" width="120" />
+                <el-table-column prop="productName" label="产品" width="100" />
+                <el-table-column prop="processName" label="工序" width="100" />
+                <el-table-column prop="planQuantity" label="计划数量" width="80" />
+                <el-table-column prop="personnelName" label="执行人员" width="100" />
+                <el-table-column prop="status" label="状态" width="80">
+                  <template slot-scope="{ row }">
+                    <el-tag :type="getStatusTagType(row.status)" size="mini">
+                      {{ getStatusText(row.status) }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </el-collapse-item>
+          </el-collapse>
+        </div>
+
+        <!-- 批量确认表单 -->
+        <el-form
+          ref="batchConfirmForm"
+          :model="batchConfirmForm"
+          :rules="batchConfirmRules"
+          label-width="120px"
+          size="small"
+        >
+          <el-row :gutter="20">
+            <el-col :span="12">
+              <el-form-item label="确认数量" prop="confirmQuantity">
+                <el-input-number
+                  v-model="batchConfirmForm.confirmQuantity"
+                  :min="0.001"
+                  :step="1"
+                  :precision="3"
+                  controls-position="right"
+                  style="width: 100%;"
+                  placeholder="请输入确认数量"
+                />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="数量操作">
+                <el-button-group>
+                  <el-button size="mini" @click="setConfirmQuantityFromSelected">按选中任务总量</el-button>
+                  <el-button size="mini" @click="setConfirmQuantityAverage">按任务平均分配</el-button>
+                </el-button-group>
+              </el-form-item>
+            </el-col>
+          </el-row>
+          
+          <el-row :gutter="20">
+            <el-col :span="12">
+              <el-form-item label="计划开始时间" prop="planStartTime">
+                <el-date-picker
+                  v-model="batchConfirmForm.planStartTime"
+                  type="datetime"
+                  placeholder="选择开始时间"
+                  style="width: 100%;"
+                  format="yyyy-MM-dd HH:mm:ss"
+                  value-format="yyyy-MM-dd HH:mm:ss"
+                />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="计划结束时间" prop="planEndTime">
+                <el-date-picker
+                  v-model="batchConfirmForm.planEndTime"
+                  type="datetime"
+                  placeholder="选择结束时间"
+                  style="width: 100%;"
+                  format="yyyy-MM-dd HH:mm:ss"
+                  value-format="yyyy-MM-dd HH:mm:ss"
+                />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          
+          <el-form-item label="确认备注">
+            <el-input
+              v-model="batchConfirmForm.dispatchRemark"
+              type="textarea"
+              :rows="3"
+              placeholder="请输入批量确认备注信息"
+              maxlength="200"
+              show-word-limit
+            />
+          </el-form-item>
+        </el-form>
+      </div>
+
+      <div slot="footer" class="dialog-footer">
+        <el-button @click="closeBatchConfirmDialog">取消</el-button>
+        <el-button
+          type="primary"
+          @click="confirmBatchConfirm"
+          :loading="batchConfirmLoading"
+        >
+          确认批量派工确认
+        </el-button>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script>
 import PersonnelGanttChart from '@/views/mes/dispatch/personnelDispatch/components/PersonnelGanttChart.vue'
-import { getPersonnelList, getPersonnelTaskGanttData, getWorkTicketsByTaskCode } from '@/api/mes/dispatch/personnelTaskIntegration'
+import { 
+  getPersonnelList, 
+  getPersonnelTaskGanttData, 
+  getWorkTicketsByTaskCode,
+  batchCreatePersonnelDispatch,
+  batchIssueWorkTickets,
+  batchRecallWorkTickets,
+  batchConfirmDispatch,
+  getWorkCenterList,
+  getTeamsByWorkCenter,
+  getPersonnelByTeamId,
+  getAvailableEquipment
+} from '@/api/mes/dispatch/personnelTaskIntegration'
 
 export default {
   name: 'PersonnelTaskIntegratedTable',
@@ -179,7 +539,119 @@ export default {
       searchParams: {
         taskCode: '',
         taskName: ''
+      },
+      
+      // 批量操作相关
+      selectedTasks: [], // 选中的任务列表
+      batchDispatchDialogVisible: false, // 批量派工对话框显示状态
+      batchDispatchLoading: false, // 批量派工加载状态
+      activeCollapse: [], // 折叠面板激活状态
+      
+      // 批量派工确认相关
+      batchConfirmDialogVisible: false, // 批量派工确认对话框显示状态
+      batchConfirmLoading: false, // 批量派工确认加载状态
+      activeConfirmCollapse: [], // 确认对话框折叠面板激活状态
+      
+      // 批量派工表单数据
+      batchDispatchForm: {
+        workCenterId: null,
+        teamId: null,
+        personnelIds: [],
+        planStartTime: '',
+        planEndTime: '',
+        machineryId: null,
+        dispatchRemark: ''
+      },
+      
+      // 批量派工表单验证规则
+      batchDispatchRules: {
+        workCenterId: [
+          { required: true, message: '请选择工作中心', trigger: 'change' }
+        ],
+        teamId: [
+          { required: true, message: '请选择班组', trigger: 'change' }
+        ],
+        personnelIds: [
+          { required: true, message: '请至少选择一个人员', trigger: 'change' }
+        ],
+        planStartTime: [
+          { required: true, message: '请选择计划开始时间', trigger: 'change' }
+        ],
+        planEndTime: [
+          { required: true, message: '请选择计划结束时间', trigger: 'change' }
+        ]
+      },
+      
+      // 下拉选项数据
+      workCenterList: [],
+      teamList: [],
+      personnelTransferData: [],
+      equipmentList: [],
+      
+      // 批量派工确认表单数据
+      batchConfirmForm: {
+        confirmQuantity: null,
+        planStartTime: '',
+        planEndTime: '',
+        dispatchRemark: ''
+      },
+      
+      // 批量派工确认表单验证规则
+      batchConfirmRules: {
+        confirmQuantity: [
+          { required: true, message: '请输入确认数量', trigger: 'blur' },
+          { 
+            validator: (rule, value, callback) => {
+              if (value === null || value === undefined || value <= 0) {
+                callback(new Error('确认数量必须大于0'));
+              } else {
+                callback();
+              }
+            }, 
+            trigger: 'blur' 
+          }
+        ],
+        planStartTime: [
+          { required: true, message: '请选择计划开始时间', trigger: 'change' }
+        ],
+        planEndTime: [
+          { required: true, message: '请选择计划结束时间', trigger: 'change' }
+        ]
       }
+    }
+  },
+  
+  computed: {
+    // 是否可以批量派工
+    canBatchDispatch() {
+      return this.selectedTasks.length > 0 && 
+             this.selectedTasks.every(task => 
+               ['PENDING', 'NOT_ISSUED'].includes(task.status)
+             )
+    },
+    
+    // 是否可以批量发放
+    canBatchIssue() {
+      return this.selectedTasks.length > 0 && 
+             this.selectedTasks.every(task => 
+               ['DISPATCHED', 'RECOVERED'].includes(task.status)
+             )
+    },
+    
+    // 是否可以批量回收
+    canBatchRecover() {
+      return this.selectedTasks.length > 0 && 
+             this.selectedTasks.every(task => 
+               ['ISSUED', 'IN_PROGRESS'].includes(task.status)
+             )
+    },
+    
+    // 是否可以批量派工确认
+    canBatchConfirm() {
+      return this.selectedTasks.length > 0 && 
+             this.selectedTasks.every(task => 
+               ['DISPATCHED', 'PENDING'].includes(task.status)
+             )
     }
   },
   
@@ -872,6 +1344,533 @@ export default {
       // 根据选择的日期重新加载任务数据
       // 这里可以调用API获取指定日期的任务
       await this.loadTasksData()
+    },
+    
+    // ==================== 批量操作相关方法 ====================
+    
+    /**
+     * 处理表格选择变化
+     */
+    handleSelectionChange(selection) {
+      this.selectedTasks = selection
+    },
+    
+    /**
+     * 清空选择
+     */
+    clearSelection() {
+      this.$refs.taskTable.clearSelection()
+      this.selectedTasks = []
+    },
+    
+    /**
+     * 打开批量派工对话框
+     */
+    async openBatchDispatchDialog() {
+      if (!this.canBatchDispatch) {
+        this.$message.warning('请选择可以派工的任务')
+        return
+      }
+      
+      this.batchDispatchDialogVisible = true
+      
+      // 加载基础数据
+      await this.loadBatchDispatchData()
+    },
+    
+    /**
+     * 关闭批量派工对话框
+     */
+    closeBatchDispatchDialog() {
+      this.batchDispatchDialogVisible = false
+      this.resetBatchDispatchForm()
+    },
+    
+    /**
+     * 重置批量派工表单
+     */
+    resetBatchDispatchForm() {
+      this.batchDispatchForm = {
+        workCenterId: null,
+        teamId: null,
+        personnelIds: [],
+        planStartTime: '',
+        planEndTime: '',
+        machineryId: null,
+        dispatchRemark: ''
+      }
+      
+      this.workCenterList = []
+      this.teamList = []
+      this.personnelTransferData = []
+      this.equipmentList = []
+      
+      if (this.$refs.batchDispatchForm) {
+        this.$refs.batchDispatchForm.clearValidate()
+      }
+    },
+    
+    /**
+     * 加载批量派工相关数据
+     */
+    async loadBatchDispatchData() {
+      try {
+        // 加载工作中心列表
+        const workCenterResponse = await getWorkCenterList()
+        if (workCenterResponse.code === 200 && workCenterResponse.data) {
+          this.workCenterList = workCenterResponse.data
+        }
+        
+        // 设置默认时间
+        const now = new Date()
+        const startTime = new Date(now.getTime() + 30 * 60 * 1000) // 30分钟后
+        const endTime = new Date(startTime.getTime() + 2 * 60 * 60 * 1000) // 2小时后
+        
+        this.batchDispatchForm.planStartTime = this.formatDateTime(startTime)
+        this.batchDispatchForm.planEndTime = this.formatDateTime(endTime)
+        
+      } catch (error) {
+        console.error('加载批量派工数据失败:', error)
+        this.emitStatusMessage('加载派工数据失败', 'error')
+        
+        // 使用模拟数据作为备选
+        this.workCenterList = [
+          { workCenterId: 1, workCenterName: '加工中心1' },
+          { workCenterId: 2, workCenterName: '装配中心1' }
+        ]
+      }
+    },
+    
+    /**
+     * 工作中心变化处理
+     */
+    async onWorkCenterChange(workCenterId) {
+      this.batchDispatchForm.teamId = null
+      this.batchDispatchForm.personnelIds = []
+      this.teamList = []
+      this.personnelTransferData = []
+      
+      if (!workCenterId) return
+      
+      try {
+        // 加载班组数据
+        const teamResponse = await getTeamsByWorkCenter(workCenterId)
+        if (teamResponse.code === 200 && teamResponse.data) {
+          this.teamList = teamResponse.data
+        }
+        
+        // 加载设备数据
+        const equipmentResponse = await getAvailableEquipment(workCenterId)
+        if (equipmentResponse.code === 200 && equipmentResponse.data) {
+          this.equipmentList = equipmentResponse.data
+        }
+      } catch (error) {
+        console.error('加载班组数据失败:', error)
+        // 使用模拟数据作为备选
+        this.teamList = [
+          { teamId: 1, teamName: '白班', workCenterId: workCenterId },
+          { teamId: 2, teamName: '夜班', workCenterId: workCenterId }
+        ]
+        this.equipmentList = [
+          { machineryId: 1, machineName: '加工设备001' },
+          { machineryId: 2, machineName: '装配设备001' }
+        ]
+      }
+    },
+    
+    /**
+     * 班组变化处理
+     */
+    async onTeamChange(teamId) {
+      this.batchDispatchForm.personnelIds = []
+      this.personnelTransferData = []
+      
+      if (!teamId) return
+      
+      try {
+        // 加载人员数据
+        const personnelResponse = await getPersonnelByTeamId(teamId)
+        if (personnelResponse.code === 200 && personnelResponse.data) {
+          this.personnelTransferData = personnelResponse.data.map(person => ({
+            personnelId: person.personnelId,
+            displayName: `${person.personnelName} (${person.phoneNumber})`,
+            disabled: false
+          }))
+        } else {
+          // 使用本地人员数据作为备选
+          const personnelList = this.personnelList.filter(p => p.teamId === teamId)
+          this.personnelTransferData = personnelList.map(person => ({
+            personnelId: person.personnelId,
+            displayName: `${person.personnelName} (${person.phoneNumber})`,
+            disabled: false
+          }))
+        }
+      } catch (error) {
+        console.error('加载人员数据失败:', error)
+        // 使用本地人员数据作为备选
+        const personnelList = this.personnelList.filter(p => p.teamId === teamId)
+        this.personnelTransferData = personnelList.map(person => ({
+          personnelId: person.personnelId,
+          displayName: `${person.personnelName} (${person.phoneNumber})`,
+          disabled: false
+        }))
+      }
+    },
+    
+    /**
+     * 确认批量派工
+     */
+    async confirmBatchDispatch() {
+      try {
+        // 表单验证
+        await this.$refs.batchDispatchForm.validate()
+        
+        // 时间验证
+        const startTime = new Date(this.batchDispatchForm.planStartTime)
+        const endTime = new Date(this.batchDispatchForm.planEndTime)
+        const now = new Date()
+        
+        if (startTime <= now) {
+          this.$message.error('计划开始时间不能早于当前时间')
+          return
+        }
+        
+        if (endTime <= startTime) {
+          this.$message.error('计划结束时间不能早于开始时间')
+          return
+        }
+        
+        this.batchDispatchLoading = true
+        
+        // 构建批量派工数据
+        const batchDispatchData = {
+          taskId: this.selectedTasks[0].taskId, // 使用第一个任务的ID作为基准
+          dispatchList: this.batchDispatchForm.personnelIds.map(personnelId => ({
+            personnelId: personnelId,
+            personnelName: this.personnelTransferData.find(p => p.personnelId === personnelId)?.displayName || '',
+            planStartTime: this.batchDispatchForm.planStartTime,
+            planEndTime: this.batchDispatchForm.planEndTime,
+            planQuantity: this.selectedTasks.reduce((sum, task) => sum + (task.planQuantity || 0), 0),
+            machineryId: this.batchDispatchForm.machineryId,
+            dispatchRemark: this.batchDispatchForm.dispatchRemark || '批量派工',
+            dispatchType: 'BATCH',
+            generateTicketImmediately: true
+          }))
+        }
+        
+        console.log('批量派工数据:', batchDispatchData)
+        
+        // 调用批量派工API
+        const response = await batchCreatePersonnelDispatch(batchDispatchData)
+        
+        if (response.code === 200) {
+          // 解析批量派工结果
+          const result = response.data
+          const successCount = result.successCount || 0
+          const failedCount = result.failedCount || 0
+          
+          if (successCount > 0 && failedCount === 0) {
+            this.$message.success(`批量派工全部成功！已为 ${this.selectedTasks.length} 个任务分配给 ${this.batchDispatchForm.personnelIds.length} 个人员`)
+          } else if (successCount > 0 && failedCount > 0) {
+            this.$message.warning(`批量派工部分成功：成功 ${successCount} 个，失败 ${failedCount} 个`)
+          } else {
+            this.$message.error(`批量派工全部失败：${result.message || '未知错误'}`)
+          }
+        } else {
+          throw new Error(response.msg || '批量派工API调用失败')
+        }
+        
+        // 关闭对话框并刷新数据
+        this.closeBatchDispatchDialog()
+        this.clearSelection()
+        await this.refreshData()
+        
+      } catch (error) {
+        console.error('批量派工失败:', error)
+        
+        if (error.fields) {
+          // 表单验证失败
+          this.$message.error('请完善必填信息')
+        } else {
+          this.$message.error(`批量派工失败：${error.message || '未知错误'}`)
+        }
+      } finally {
+        this.batchDispatchLoading = false
+      }
+    },
+    
+    /**
+     * 批量发放
+     */
+    async batchIssue() {
+      if (!this.canBatchIssue) {
+        this.$message.warning('请选择可以发放的任务')
+        return
+      }
+      
+      try {
+        await this.$confirm(`确定要发放选中的 ${this.selectedTasks.length} 个任务吗？`, '批量发放确认', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        })
+        
+        // 构建批量发放数据
+        const batchIssueData = {
+          ticketIds: this.selectedTasks.map(task => task.ticketId || task.taskId),
+          operatorId: 1, // 当前操作员ID，需要从登录信息获取
+          operatorName: '系统操作员', // 当前操作员名称
+          issueRemark: '批量发放工票'
+        }
+        
+        // 调用批量发放API
+        const response = await batchIssueWorkTickets(batchIssueData)
+        
+        if (response.code === 200) {
+          const result = response.data
+          const successCount = result.successCount || this.selectedTasks.length
+          this.$message.success(`批量发放成功！已发放 ${successCount} 个任务`)
+        } else {
+          throw new Error(response.msg || '批量发放失败')
+        }
+        
+        this.clearSelection()
+        await this.refreshData()
+        
+      } catch (error) {
+        if (error !== 'cancel') {
+          console.error('批量发放失败:', error)
+          this.$message.error(`批量发放失败：${error.message || '未知错误'}`)
+        }
+      }
+    },
+    
+    /**
+     * 批量回收
+     */
+    async batchRecover() {
+      if (!this.canBatchRecover) {
+        this.$message.warning('请选择可以回收的任务')
+        return
+      }
+      
+      try {
+        await this.$confirm(`确定要回收选中的 ${this.selectedTasks.length} 个任务吗？`, '批量回收确认', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        })
+        
+        // 构建批量回收数据
+        const batchRecallData = {
+          ticketIds: this.selectedTasks.map(task => task.ticketId || task.taskId),
+          recallReason: '批量回收工票',
+          operatorId: 1, // 当前操作员ID
+          operatorName: '系统操作员' // 当前操作员名称
+        }
+        
+        // 调用批量回收API
+        const response = await batchRecallWorkTickets(batchRecallData)
+        
+        if (response.code === 200) {
+          const result = response.data
+          const successCount = result.successCount || this.selectedTasks.length
+          this.$message.success(`批量回收成功！已回收 ${successCount} 个任务`)
+        } else {
+          throw new Error(response.msg || '批量回收失败')
+        }
+        
+        this.clearSelection()
+        await this.refreshData()
+        
+      } catch (error) {
+        if (error !== 'cancel') {
+          console.error('批量回收失败:', error)
+          this.$message.error(`批量回收失败：${error.message || '未知错误'}`)
+        }
+      }
+    },
+    
+    /**
+     * 格式化日期时间
+     */
+    formatDateTime(date) {
+      if (!date) return ''
+      const d = new Date(date)
+      const year = d.getFullYear()
+      const month = String(d.getMonth() + 1).padStart(2, '0')
+      const day = String(d.getDate()).padStart(2, '0')
+      const hours = String(d.getHours()).padStart(2, '0')
+      const minutes = String(d.getMinutes()).padStart(2, '0')
+      const seconds = String(d.getSeconds()).padStart(2, '0')
+      return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
+    },
+    
+    // ==================== 批量派工确认相关方法 ====================
+    
+    /**
+     * 打开批量派工确认对话框
+     */
+    async openBatchConfirmDialog() {
+      if (!this.canBatchConfirm) {
+        this.$message.warning('请选择可以确认的已派工任务')
+        return
+      }
+      
+      this.batchConfirmDialogVisible = true
+      
+      // 设置默认时间
+      const now = new Date()
+      const startTime = new Date(now.getTime() + 30 * 60 * 1000) // 30分钟后
+      const endTime = new Date(startTime.getTime() + 2 * 60 * 60 * 1000) // 2小时后
+      
+      this.batchConfirmForm.planStartTime = this.formatDateTime(startTime)
+      this.batchConfirmForm.planEndTime = this.formatDateTime(endTime)
+      
+      // 设置默认确认数量为选中任务的总计划数量
+      this.setConfirmQuantityFromSelected()
+    },
+    
+    /**
+     * 关闭批量派工确认对话框
+     */
+    closeBatchConfirmDialog() {
+      this.batchConfirmDialogVisible = false
+      this.resetBatchConfirmForm()
+    },
+    
+    /**
+     * 重置批量派工确认表单
+     */
+    resetBatchConfirmForm() {
+      this.batchConfirmForm = {
+        confirmQuantity: null,
+        planStartTime: '',
+        planEndTime: '',
+        dispatchRemark: ''
+      }
+      
+      if (this.$refs.batchConfirmForm) {
+        this.$refs.batchConfirmForm.clearValidate()
+      }
+    },
+    
+    /**
+     * 按选中任务总量设置确认数量
+     */
+    setConfirmQuantityFromSelected() {
+      const totalQuantity = this.selectedTasks.reduce((sum, task) => {
+        return sum + (parseFloat(task.planQuantity) || 0)
+      }, 0)
+      this.batchConfirmForm.confirmQuantity = totalQuantity
+    },
+    
+    /**
+     * 按任务平均分配设置确认数量
+     */
+    setConfirmQuantityAverage() {
+      const totalQuantity = this.selectedTasks.reduce((sum, task) => {
+        return sum + (parseFloat(task.planQuantity) || 0)
+      }, 0)
+      const averageQuantity = this.selectedTasks.length > 0 ? totalQuantity / this.selectedTasks.length : 0
+      this.batchConfirmForm.confirmQuantity = Math.round(averageQuantity * 100) / 100 // 保留2位小数
+    },
+    
+    /**
+     * 确认批量派工确认
+     */
+    async confirmBatchConfirm() {
+      try {
+        // 表单验证
+        await this.$refs.batchConfirmForm.validate()
+        
+        // 时间验证
+        const startTime = new Date(this.batchConfirmForm.planStartTime)
+        const endTime = new Date(this.batchConfirmForm.planEndTime)
+        const now = new Date()
+        
+        if (startTime <= now) {
+          this.$message.error('计划开始时间不能早于当前时间')
+          return
+        }
+        
+        if (endTime <= startTime) {
+          this.$message.error('计划结束时间不能早于开始时间')
+          return
+        }
+        
+        // 确认数量验证
+        if (this.batchConfirmForm.confirmQuantity <= 0) {
+          this.$message.error('确认数量必须大于0')
+          return
+        }
+        
+        this.batchConfirmLoading = true
+        
+        // 构建批量派工确认数据
+        const batchConfirmData = {
+          dispatchList: this.selectedTasks.map(task => ({
+            dispatchId: task.dispatchId || task.taskId, // 使用派工单ID，如果没有则使用任务ID
+            ticketId: task.ticketId || task.taskId, // 工票ID
+            confirmQuantity: this.batchConfirmForm.confirmQuantity / this.selectedTasks.length, // 平均分配确认数量
+            planStartTime: this.batchConfirmForm.planStartTime,
+            planEndTime: this.batchConfirmForm.planEndTime,
+            dispatchRemark: this.batchConfirmForm.dispatchRemark || '批量派工确认'
+          })),
+          batchRemark: this.batchConfirmForm.dispatchRemark || '批量派工确认操作'
+        }
+        
+        console.log('批量派工确认数据:', batchConfirmData)
+        
+        // 调用批量派工确认API
+        const response = await batchConfirmDispatch(batchConfirmData)
+        
+        if (response.code === 200) {
+          // 解析批量确认结果
+          const result = response.data || response
+          const successCount = result.successCount || 0
+          const failCount = result.failCount || 0
+          const hasFailures = result.hasFailures || false
+          
+          if (successCount > 0 && !hasFailures) {
+            this.$message.success(`批量派工确认全部成功！已确认 ${this.selectedTasks.length} 个任务`)
+          } else if (successCount > 0 && hasFailures) {
+            this.$message.warning(`批量派工确认部分成功：成功 ${successCount} 个，失败 ${failCount} 个`)
+            
+            // 显示详细的失败信息
+            if (result.failList && result.failList.length > 0) {
+              let failDetails = result.failList.map(fail => 
+                `任务ID ${fail.dispatchId}: ${fail.message}`
+              ).join('\n')
+              this.$alert(failDetails, '部分任务确认失败', {
+                confirmButtonText: '确定',
+                type: 'warning'
+              })
+            }
+          } else {
+            this.$message.error(`批量派工确认全部失败：${result.message || response.msg || '未知错误'}`)
+          }
+        } else {
+          throw new Error(response.msg || '批量派工确认API调用失败')
+        }
+        
+        // 关闭对话框并刷新数据
+        this.closeBatchConfirmDialog()
+        this.clearSelection()
+        await this.refreshData()
+        
+      } catch (error) {
+        console.error('批量派工确认失败:', error)
+        
+        if (error.fields) {
+          // 表单验证失败
+          this.$message.error('请完善必填信息')
+        } else {
+          this.$message.error(`批量派工确认失败：${error.message || '未知错误'}`)
+        }
+      } finally {
+        this.batchConfirmLoading = false
+      }
     }
   }
 }
@@ -1153,6 +2152,111 @@ export default {
       display: flex;
       gap: 10px;
       align-items: center;
+    }
+  }
+}
+
+// 批量操作样式
+.batch-operations {
+  margin-bottom: 10px;
+  
+  .batch-buttons {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-top: 10px;
+    
+    .el-button {
+      transition: all 0.3s;
+      
+      &:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+      }
+    }
+  }
+}
+
+// 批量派工对话框样式
+.batch-dispatch-content {
+  .selected-tasks-info {
+    .el-alert {
+      border-radius: 6px;
+      
+      .el-alert__content {
+        .el-alert__title {
+          font-weight: 600;
+          color: #409eff;
+        }
+      }
+    }
+    
+    .el-collapse {
+      border: 1px solid #e6e6e6;
+      border-radius: 4px;
+      
+      .el-collapse-item__header {
+        background: #f5f7fa;
+        padding: 0 20px;
+        border-bottom: 1px solid #e6e6e6;
+        font-weight: 500;
+        
+        &:hover {
+          background: #ecf5ff;
+        }
+      }
+      
+      .el-collapse-item__content {
+        padding: 15px 20px;
+        background: #fff;
+      }
+    }
+  }
+  
+  .el-form {
+    .el-form-item {
+      margin-bottom: 20px;
+      
+      .el-form-item__label {
+        font-weight: 500;
+        color: #303133;
+      }
+      
+      .el-transfer {
+        .el-transfer-panel {
+          border-radius: 6px;
+          
+          .el-transfer-panel__header {
+            background: #f5f7fa;
+            border-bottom: 1px solid #e6e6e6;
+            padding: 12px 15px;
+            font-weight: 500;
+          }
+          
+          .el-transfer-panel__list {
+            height: 200px;
+          }
+        }
+      }
+    }
+  }
+}
+
+.dialog-footer {
+  text-align: right;
+  
+  .el-button {
+    margin-left: 10px;
+    
+    &.el-button--primary {
+      background: linear-gradient(135deg, #409eff, #5a6ace);
+      border: none;
+      
+      &:hover {
+        background: linear-gradient(135deg, #5a6ace, #409eff);
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(64, 158, 255, 0.3);
+      }
     }
   }
 }

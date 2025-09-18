@@ -505,3 +505,119 @@ export function getEquipmentByTaskAndProcess(taskId, workCenterId, processId) {
     method: 'get'
   })
 }
+
+// ======================= 批量派工功能API =======================
+
+/**
+ * 批量创建人员派工单
+ * @param {Object} data 批量派工数据
+ * @param {Number} data.taskId 任务ID
+ * @param {Array} data.dispatchList 派工列表
+ * @returns {Promise}
+ */
+export function batchCreatePersonnelDispatch(data) {
+  return request({
+    url: '/mes/dispatch/personnel/batch-create',
+    method: 'post',
+    data: data
+  })
+}
+
+/**
+ * 批量工时派工
+ * @param {Object} data 批量工时派工数据
+ * @returns {Promise}
+ */
+export function batchWorkHourDispatch(data) {
+  return request({
+    url: '/mes/dispatch/batch-work-hour-dispatch',
+    method: 'post',
+    data: data
+  })
+}
+
+/**
+ * 批量派工确认
+ * @param {Object} data 批量确认数据
+ * @returns {Promise}
+ */
+export function batchConfirmDispatch(data) {
+  return request({
+    url: '/mes/dispatch/work-ticket/batch-confirm-dispatch',
+    method: 'post',
+    data: data
+  })
+}
+
+/**
+ * 通用批量派工
+ * @param {Array} dispatchList 派工列表
+ * @returns {Promise}
+ */
+export function batchDispatch(dispatchList) {
+  return request({
+    url: '/mes/dispatch/batch-dispatch',
+    method: 'post',
+    data: dispatchList
+  })
+}
+
+/**
+ * 批量回收工票
+ * @param {Object} data 批量回收数据
+ * @returns {Promise}
+ */
+export function batchRecallWorkTickets(data) {
+  return request({
+    url: '/mes/dispatch/work-ticket/batch-recall',
+    method: 'post',
+    data: data
+  })
+}
+
+/**
+ * 获取工作中心列表
+ * @returns {Promise}
+ */
+export function getWorkCenterList() {
+  return request({
+    url: '/mes/dispatch/workcenters',
+    method: 'get'
+  })
+}
+
+/**
+ * 根据工作中心获取班组列表
+ * @param {Number} workCenterId 工作中心ID
+ * @returns {Promise}
+ */
+export function getTeamsByWorkCenter(workCenterId) {
+  return request({
+    url: `/mes/dispatch/teams/by-workcenter/${workCenterId}`,
+    method: 'get'
+  })
+}
+
+/**
+ * 根据班组获取人员列表
+ * @param {Number} teamId 班组ID
+ * @returns {Promise}
+ */
+export function getPersonnelByTeamId(teamId) {
+  return request({
+    url: `/mes/dispatch/personnel/by-team/${teamId}`,
+    method: 'get'
+  })
+}
+
+/**
+ * 获取可用设备列表
+ * @param {Number} workCenterId 工作中心ID
+ * @returns {Promise}
+ */
+export function getAvailableEquipment(workCenterId) {
+  return request({
+    url: `/mes/dispatch/equipment/by-work-center/${workCenterId}`,
+    method: 'get'
+  })
+}

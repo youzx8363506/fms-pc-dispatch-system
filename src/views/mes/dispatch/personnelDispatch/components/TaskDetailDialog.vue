@@ -304,9 +304,11 @@
 
 <script>
 import { getTaskDetail, checkTaskDispatchable } from "@/api/mes/dispatch/personnelDispatch";
+import { fullApiMixin } from '@/mixins/api'
 
 export default {
   name: "TaskDetailDialog",
+  mixins: [fullApiMixin],
   data() {
     return {
       visible: false,
